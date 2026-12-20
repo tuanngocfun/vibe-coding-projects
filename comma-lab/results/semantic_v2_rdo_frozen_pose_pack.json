@@ -1,0 +1,16 @@
+{
+  "maps_bytes": 170717,
+  "renderer_bytes": 5817,
+  "even_weights_bytes": 10692,
+  "pose_codes_bytes": 6348,
+  "sections_sum_bytes": 193574,
+  "container_overhead_bytes": 112,
+  "payload_bytes": 193686,
+  "zip_bytes": 193543,
+  "zip_overhead_bytes": -143,
+  "zip_mode": "deflated",
+  "zip_sha256": "8aabec24ff7a332bffe2569e2ea11513a60e690102c84feb949ca1812084cd4e",
+  "payload_sha256": "f9d6bf24d47b3e0ffaaa473c51713046550141e5c8adbdd58bbb1bf3cfd9b432",
+  "slurm_job_id": "3770",
+  "gpu_slice": "a100_3g.20gb"
+}

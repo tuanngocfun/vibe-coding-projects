@@ -1,0 +1,23 @@
+{
+  "name": "semantic_v2_rdo_frozen_pose",
+  "device": "cuda",
+  "samples": 600,
+  "archive_bytes": 193543,
+  "original_bytes": 37545489,
+  "compression_rate": 0.005154893574564976,
+  "segnet_distortion": 0.00096963,
+  "posenet_distortion": 0.02903116,
+  "segnet_term": 0.096963,
+  "posenet_term": 0.5388057163765062,
+  "rate_term": 0.1288723393641244,
+  "score_exact": 0.7646410557406307,
+  "raw_bytes": 3662409600,
+  "raw_sha256": "bb208d7967fdd53159ad7b0a7b670ed5797bd5a3f6f58d31d59826fa38a080de",
+  "archive_sha256": "8aabec24ff7a332bffe2569e2ea11513a60e690102c84feb949ca1812084cd4e",
+  "decoded_maps_sha256": "84ccbe8b8583d57605a7fa2aad005234219b0c6749af8020b4e81e829408bb40",
+  "inflate_seconds": 33.06,
+  "evaluate_total_seconds": 58.18762474600226,
+  "decoder_only_staged": true,
+  "slurm_job_id": "3770",
+  "gpu_slice": "a100_3g.20gb"
+}

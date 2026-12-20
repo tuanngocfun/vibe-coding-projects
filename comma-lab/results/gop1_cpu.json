@@ -1,0 +1,28 @@
+{
+  "profile": "gop1_cpu",
+  "device": "cpu",
+  "pairs": 600,
+  "frame_types": {
+    "I": 1200
+  },
+  "archive_bytes": 2248688,
+  "original_bytes": 37545489,
+  "seg": 0.00947028,
+  "pose": 0.39854303,
+  "weighted_seg": 0.947028,
+  "weighted_pose": 1.9963542521306181,
+  "weighted_rate": 1.4973090375783893,
+  "score_reconstructed": 4.440691289709007,
+  "score_printed": 4.44,
+  "encode_seconds": 6.719793353229761,
+  "evaluate_seconds": 232.2763360068202,
+  "archive_sha256": "bc3e842d31cbdf0354d3d051d7bb59f9aa7697e66fc10b4d37f7713631c033f5",
+  "raw_sha256": "38b03695471d8e80c2aad208c112de99634cf7a99a905487bbf604c99c83fa58",
+  "settings": {
+    "batch_size": "16",
+    "device": "cpu",
+    "seed": "1234",
+    "num_threads": "2",
+    "prefetch_queue_depth": "4"
+  }
+}
