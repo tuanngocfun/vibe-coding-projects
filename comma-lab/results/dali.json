@@ -1,0 +1,39 @@
+{
+  "loader": "dali",
+  "device": "NVIDIA A100-PCIE-40GB",
+  "torch": "2.11.0+cu128",
+  "cuda": "12.8",
+  "tf32": false,
+  "versions": {
+    "av": "17.0.0",
+    "torchvision": "0.26.0+cu128",
+    "timm": "1.0.22",
+    "segmentation-models-pytorch": "0.5.0",
+    "numpy": "2.5.5",
+    "nvidia-dali-cuda120": "1.52.0"
+  },
+  "elapsed_s": 12.425731313880533,
+  "maps": [
+    600,
+    384,
+    512
+  ],
+  "pose": [
+    600,
+    6
+  ],
+  "class_counts": [
+    27407371,
+    690754,
+    58413068,
+    1460386,
+    29993221
+  ],
+  "sha256": {
+    "0.mkv": "2611f5f3e186f3529777749f97bd4cce3a208d6b3559e137bd45d256980d2fa9",
+    "posenet.safetensors": "0f3a0874c5c387f990d7b88bd1d7e1f6de35d98b45f2a289989db2c77b9b6576",
+    "segnet.safetensors": "68956e328d4c5d875389a1a444870e6bac1c052c9986123827af95c07c6991b6",
+    "maps.npy": "beaecbcd8e422be0c5fc151df28db83f8dacc5b306dc33bf263f477c555f00ac",
+    "pose.npy": "e49436744959ce6eedaab6ab1bcba3b2cb762d192989e13d9b4db92dc28932a8"
+  }
+}
