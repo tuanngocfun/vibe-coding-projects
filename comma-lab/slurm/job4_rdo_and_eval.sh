@@ -5,7 +5,7 @@
 #SBATCH --gres=gpu:a100:1
 #SBATCH --cpus-per-task=6
 #SBATCH --mem=24G
-#SBATCH --time=00:30:00
+#SBATCH --time=00:40:00
 #SBATCH --output=/data/ngocnt/comma_v2_work/runs/logs/job4_rdo-%j.out
 #SBATCH --error=/data/ngocnt/comma_v2_work/runs/logs/job4_rdo-%j.err
 set -euo pipefail
@@ -20,7 +20,7 @@ WORK=/data/ngocnt/comma_v2_work
 SUB="$WORK/vibe-coding-projects/comma-lab/submissions/semantic_v1"
 MAPS=/home/ngocnt/experiments/2026-12-19_comma-lab/results/dali/maps.npy
 POSE=/home/ngocnt/experiments/2026-12-19_comma-lab/results/dali/pose.npy
-REND_WIN="${REND_WIN:-$(python -c 'import json; print(json.load(open("/data/ngocnt/comma_v2_work/runs/renderer/renderer_compare.json"))["winner"])')}"
+REND_WIN="${REND_WIN:-w32}"
 REND_BIN="$WORK/runs/renderer/$REND_WIN/renderer_weights.bin"
 REND_META="$WORK/runs/renderer/$REND_WIN/renderer_meta.json"
 WIDTH="$(python -c "import json; print(json.load(open('$REND_META'))['width'])")"
@@ -28,7 +28,7 @@ DILATIONS="$(python -c "import json; print(','.join(map(str, json.load(open('$RE
 BITS="$(python -c "import json; print(json.load(open('$REND_META'))['bits'])")"
 BOTTOM_UP="$(python -c "import json; d=json.load(open('$WORK/runs/map_bench/map_bench.json')); print(1 if d['winner']=='bottom_up' else 0)")"
 
-OUT="$WORK/runs/semantic_v1_rdo"
+OUT="$WORK/runs/semantic_v2_rdo"
 rm -rf "$OUT"
 mkdir -p "$OUT/rdo" "$OUT/renderer" "$OUT/pose" "$OUT/eval"
 
@@ -102,13 +102,15 @@ EOF
 USE_REND="$(cat "$OUT/renderer/chosen.txt")"
 echo "Chosen renderer: $USE_REND"
 
-echo "=== Phase 3: Re-lock EvenFrame Pose Carrier ==="
+echo "=== Phase 3: Re-lock EvenFrame Pose Carrier (v2) ==="
 python -u "$SUB/tools/train_pose_carrier.py" \
   --repo "$REPO" --maps "$OUT/rdo/rdo_maps.npy" --pose "$POSE" \
   --renderer-weights "$USE_REND" --out-dir "$OUT/pose" \
-  --hidden "${EVEN_HIDDEN:-24}" --num-basis "${NUM_BASIS:-12}" \
-  --stage1-steps "${POSE_S1:-1200}" --stage2-iters "${POSE_S2:-250}" \
-  --batch-size 16 --code-bits "${POSE_BITS:-8}" --bits 8 --seed 1234
+  --hidden 32 --num-basis 12 --code-dim 8 \
+  --warp-scale 0.12 --basis-scale 32.0 --residual-scale 64.0 \
+  --stage1-steps 1500 --stage2-iters 180 \
+  --polish-top 64 --polish-iters 300 \
+  --batch-size 32 --code-bits 12 --bits 8 --code-l2 1e-5 --seed 1234
 
 echo "=== Phase 4: Pack & Official evaluate.sh ==="
 python -u "$SUB/tools/pack_submission.py" \
@@ -124,7 +126,7 @@ python -u "$SUB/tools/eval_submission.py" \
   --archive "$OUT/archive.zip" \
   --out-dir "$OUT/eval" \
   --stage-dir "$WORK/tmp/eval_stage_rdo" \
-  --name semantic_v1_rdo \
+  --name semantic_v2_rdo \
   --device cuda
 
 echo "[job4] done=$(date -u)"
