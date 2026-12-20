@@ -1,0 +1,41 @@
+{
+  "frames": 600,
+  "shape": [
+    600,
+    384,
+    512
+  ],
+  "maps_sha256": "780899715a842210e190da411b157136190c29d50928e944d8b92b051ddfc0f3",
+  "modes": {
+    "bottom_up": {
+      "bottom_up": true,
+      "bytes": 172044,
+      "bytes_per_frame": 286.74,
+      "bits_per_pixel": 0.01166748046875,
+      "encode_seconds": 11.923456514254212,
+      "decode_seconds": 12.403421604074538,
+      "roundtrip_exact": true,
+      "blob_sha256": "a6e5fc7b4e3c074728d5de40bec42b5771e913dde559e04a2af9fca035284e26"
+    },
+    "top_down": {
+      "bottom_up": false,
+      "bytes": 171813,
+      "bytes_per_frame": 286.355,
+      "bits_per_pixel": 0.011651814778645833,
+      "encode_seconds": 11.749800011049956,
+      "decode_seconds": 12.597790766973048,
+      "roundtrip_exact": true,
+      "blob_sha256": "ec77aa8bc3968e0e967b1ec70f2a040d9a9f83fbc799bc11e4fb5f277bc6d28d"
+    }
+  },
+  "winner": "top_down",
+  "winner_bytes": 171813,
+  "delta_bottom_up_minus_top_down_bytes": 231,
+  "bit_cost_est_bytes": 171786.375,
+  "bit_cost_diff_bytes": -26.625,
+  "bit_cost_seconds": 12.616919096093625,
+  "pixels_gt_1bit": 301311,
+  "pixels_gt_3bit": 116216,
+  "bits_from_gt_1bit_share": 0.6775245666503906,
+  "bits_from_gt_3bit_share": 0.4456251561641693
+}
