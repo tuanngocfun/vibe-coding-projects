@@ -116,15 +116,14 @@ def precompute_odd_frames(
     batch_size: int,
     device: torch.device,
 ) -> torch.Tensor:
-    """Render and pass all odd frames through bilinear_roundtrip_ste (CPU float32, <1.5 GB)."""
+    """Render all odd frames pre-dither (exact match to inflate.py; CPU float32, <1.5 GB)."""
     n_frames = maps.shape[0]
     odd_all = torch.empty((n_frames, 3, 384, 512), dtype=torch.float32, device="cpu")
     for start in range(0, n_frames, batch_size):
         end = min(n_frames, start + batch_size)
         m = torch.from_numpy(maps[start:end]).to(device=device, dtype=torch.long)
         odd_pred = renderer(m)
-        odd_rt = bilinear_roundtrip_ste(odd_pred)
-        odd_all[start:end].copy_(odd_rt.detach().to(device="cpu", dtype=torch.float32))
+        odd_all[start:end].copy_(odd_pred.detach().to(device="cpu", dtype=torch.float32))
     return odd_all
 
 
@@ -158,7 +157,7 @@ def eval_exact_dither_posenet(
             even_t = even_raw.to(device=device)
             odd_t = odd_raw.to(device=device)
 
-        # Expect (B, 874, 1164, 3) uint8 -> (B, 2, 3, 874, 1164) float32
+        # dither_to_raw returns (B, 3, 874, 1164) NCHW uint8; handle NHWC defensively.
         if even_t.ndim == 4 and even_t.shape[-1] == 3:
             even_chw = even_t.permute(0, 3, 1, 2).float()
             odd_chw = odd_t.permute(0, 3, 1, 2).float()
@@ -230,7 +229,7 @@ def main() -> None:
 
     posenet = load_posenet(args.repo, device=device)
 
-    print("[pose] precomputing quantized odd frames...", flush=True)
+    print("[pose] precomputing pre-dither odd frames (exact inflate.py parity)...", flush=True)
     t_pre = time.monotonic()
     odd_all_cpu = precompute_odd_frames(renderer, maps, batch_size=args.batch_size, device=device)
     del renderer
@@ -278,10 +277,12 @@ def main() -> None:
         tgt_b = pose_t[idx]
 
         even_b = model(odd_b, c_b)
+        odd_eval_b = odd_b
         if step > half_steps:
             even_b = bilinear_roundtrip_ste(even_b)
+            odd_eval_b = bilinear_roundtrip_ste(odd_b)
 
-        pred_b = posenet_forward_384(posenet, even_b, odd_b)
+        pred_b = posenet_forward_384(posenet, even_b, odd_eval_b)
         loss = F.mse_loss(pred_b, tgt_b)
 
         opt1.zero_grad(set_to_none=True)
@@ -316,22 +317,19 @@ def main() -> None:
         opt2 = torch.optim.Adam([c_b], lr=args.stage2_lr_code)
         sched2 = torch.optim.lr_scheduler.CosineAnnealingLR(opt2, T_max=max(1, args.stage2_iters))
         scale_b = init_scale.clone()
+        odd_dith_b = bilinear_roundtrip_ste(odd_b).detach()
 
         for it in range(1, args.stage2_iters + 1):
-            if it % 50 == 1:
-                # Keep scale tied conservatively to global scale + local batch peak.
-                with torch.no_grad():
-                    local_scale = c_b.detach().abs().amax(dim=0).clamp(min=1e-4) / float(qmax)
-                    scale_b = torch.maximum(init_scale, local_scale)
-
             c_q = quant_ste(c_b, scale_b, qmax)
             even_b = bilinear_roundtrip_ste(model_q(odd_b, c_q))
-            pred_b = posenet_forward_384(posenet, even_b, odd_b)
+            pred_b = posenet_forward_384(posenet, even_b, odd_dith_b)
             loss = F.mse_loss(pred_b, tgt_b)
 
             opt2.zero_grad(set_to_none=True)
             loss.backward()
             opt2.step()
+            with torch.no_grad():
+                c_b.clamp_(-scale_b * qmax, scale_b * qmax)
             sched2.step()
 
         codes_s2_np[start:end] = c_b.detach().cpu().numpy().astype(np.float32)
