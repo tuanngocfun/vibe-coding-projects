@@ -32,3 +32,52 @@ The same GOP 16 ZIP produced 3.70994 on the earlier CPU evaluation and 3.70954 o
 
 The scan model uses causal neighbor counts updated in blocks of 16 rows. Ideal log loss excludes integer coding and framing. The rendering probe rounds synthetic RGB before the frozen segmenter. It measures neither PoseNet nor total submission bytes. See [E09](rules.md) for the conditions before a public entry.
 
+## Semantic codec campaign (`semantic_v1` → `semantic_v3`)
+
+All four end-to-end runs under `submissions/semantic_v1/` encode the 600-pair public clip using the same pure-integer C99 map coder (`codec/map_coder.c`), quantized `w32` semantic renderer (`6,467` params, `5,817 B`, dilations `[1, 2, 4]`, 8-bit weights), and quantized neural pose carrier. Evaluations ran unmodified `evaluate.sh` on one A100 (`seed=1234`, `batch_size=16`, `NVIDIA_TF32_OVERRIDE=0`, decoder-only staging).
+
+### Progression table
+
+| Run | ZIP bytes | SegNet dist (`term`) | PoseNet dist (`term`) | Rate (`term`) | Exact score | Printed | Inflate s | Eval s | `raw_sha256` (prefix) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| [`semantic_v1`](../results/semantic_v1_eval.json) | 195,569 | 0.00107103 (`0.10710`) | 0.04320513 (`0.65731`) | 0.00520885 (`0.13022`) | 0.89463046 | 0.89 | 30.42 | 52.72 | `4bb37accf2ec` |
+| [`semantic_v2`](../results/semantic_v2_eval.json) | 194,642 | 0.00107103 (`0.10710`) | 0.02485931 (`0.49859`) | 0.00518416 (`0.12960`) | 0.73529823 | 0.74 | 30.20 | 52.34 | `6dc4898cc598` |
+| [**`semantic_v2_rdo`**](../results/semantic_v2_rdo_eval.json) | **193,411** | **0.00096963** (`0.09696`) | **0.02044306** (`0.45214`) | **0.00515138** (`0.12878`) | **0.67788747** | **0.68** | 32.48 | 59.23 | `7716924225c5` |
+| [`semantic_v3`](../results/semantic_v3_eval.json) | 201,862 | 0.00096963 (`0.09696`) | 0.17784929 (`1.33360`) | 0.00537646 (`0.13441`) | 1.56497610 | 1.56 | 30.77 | 53.15 | `cc7c20cefedf` |
+
+Exact `semantic_v2_rdo` delta vs. `semantic_v1`: `-0.21674` points (`-2,158 B`). Delta vs. `semantic_v2`: `-0.05741` points (`-1,231 B`).
+
+### Component byte breakdown
+
+From `results/semantic_*_pack.json` (all archives use deflated single-member `payload.bin` with `112 B` container framing overhead):
+
+| Component | `semantic_v1` | `semantic_v2` | `semantic_v2_rdo` | `semantic_v3` |
+|---|---:|---:|---:|---:|
+| `maps_bytes` | 171,813 | 171,813 | **170,717** | 170,717 |
+| `renderer_bytes` | 5,817 | 5,817 | 5,817 | 5,817 |
+| `even_weights_bytes` | 7,464 | 10,692 | 10,580 | 11,654 |
+| `pose_codes_bytes` | 10,432 | 6,348 | 6,328 | 13,652 |
+| `sections_sum_bytes` | 195,526 | 194,670 | 193,442 | 201,840 |
+| `container_overhead_bytes` | 112 | 112 | 112 | 112 |
+| `payload_bytes` | 195,638 | 194,782 | 193,554 | 201,952 |
+| `zip_overhead_bytes` (deflated) | −69 | −140 | −143 | −90 |
+| **`zip_bytes`** | **195,569** | **194,642** | **193,411** | **201,862** |
+| `zip_sha256` (prefix) | `94e38bcd11ba` | `71fee41671d7` | `92222ccc67c1` | `a28b078c53dc` |
+
+### Key technical findings
+
+1. **Exact integer map coder ([`semantic_v1_map_bench.json`](../results/semantic_v1_map_bench.json)):** Unlike the causal block-updated ideal-log-loss probe in E05, the implemented pure-integer C99 coder favored **`top_down`** (`171,813 B`, `286.355 B/frame`, `0.01165 bpp`) over `bottom_up` (`172,044 B`, `286.740 B/frame`, `+231 B`). The bit-cost estimator tracked the exact bitstream within `-26.625 B` (`171,786.375 B`). High-cost pixels dominated: `301,311` pixels > 1 bit accounted for `67.75%` of bits; `116,216` pixels > 3 bits accounted for `44.56%`.
+2. **Exact-coder RDO map search ([`semantic_v2_rdo_maps.json`](../results/semantic_v2_rdo_maps.json)):** Two passes (`bit_threshold=3.0`, `max_candidates_per_frame=128`, `min_spacing=48`, `76,800` candidates evaluated per pass) reduced map bytes by **`-1,096 B`** (`171,813` → `170,717`), SegNet errors by **`-11,965`** (`126,346` → `114,381`, `segnet_dist` `0.00107105` → `0.00096962`), and partial score by **`-0.01087264`** (`0.22150806` → `0.21063542`). All **`12,885`** accepted edits (`6,898` in pass 1, `5,987` in pass 2; `12,853` unique changed pixels) were zero-distortion (`lossy_edits = 0`). Both passes tested and rejected phase-2 lossy edits (`+52` errors / `-4 B` in pass 1; `+83` errors / `-13 B` in pass 2). Total runtime: `868.38 s`.
+3. **Stage-3 renderer fine-tune rollback guard ([`semantic_v2_rdo_rend_compare.json`](../results/semantic_v2_rdo_rend_compare.json)):** Fine-tuning the `w32` renderer on the RDO-edited maps regressed frozen SegNet errors from **`114,382`** (`partial = 0.10083612`, `5,817 B`) to **`121,506`** (`partial = 0.10687521`, `5,817 B`). The automated guard reverted to the original `w32` renderer (`renderer_weights.bin`).
+4. **`code_proj` conditioning finding (`v2_rdo` vs. `v3`):** Removing the low-dimensional code projection (`has_code_proj=false`, `code_dim=18`, `hidden=32`, `12,675` params, `scale_mult=3.0`) in [`semantic_v3`](../results/semantic_v3_pose.json) caused severe pose regression: `pose_mse = 0.17784929` (score **`1.56498`**, `201,862 B`, `pose_codes = 13,652 B`, `even_weights = 11,654 B`) vs. [`semantic_v2_rdo`](../results/semantic_v2_rdo_pose.json) with `has_code_proj=true`, `code_dim=8`, `hidden=32`, `11,557` params (`pose_mse = 0.02044306`, score **`0.67789`**, `193,411 B`, `pose_codes = 6,328 B`, `even_weights = 10,580 B`).
+5. **PoseNet outlier distribution:** Heavy tails explain why `posenet_term` remains `66.70%` of the total `semantic_v2_rdo` score despite sub-0.001 median error:
+
+| Run | `has_code_proj` | `code_dim` | `code_bits` | `clamp_hits` | `pre_polish` MSE | Final MSE | `p50` | `p90` | `p99` | `max` |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| [`semantic_v1`](../results/semantic_v1_pose.json) | — | 18 | 8 | — | — | 0.04320513 | — | — | — | — |
+| [`semantic_v2`](../results/semantic_v2_pose.json) | `true` | 8 | 12 | 5 | 0.02746047 | 0.02485936 | 0.00049108 | 0.00298730 | 0.63708069 | 2.37756263 |
+| [`semantic_v2_rdo`](../results/semantic_v2_rdo_pose.json) | `true` | 8 | 12 | 3 | 0.02362337 | **0.02044313** | 0.00052991 | 0.01688672 | **0.34740643** | **2.65371432** |
+| [`semantic_v3`](../results/semantic_v3_pose.json) | `false` | 18 | 12 | 0 | 0.21664524 | 0.17784932 | 0.00051697 | 0.26658747 | 3.36047848 | 12.83540305 |
+
+6. **Job `3767` clean-inflate & CPU/GPU parity verification ([`semantic_winner_verify.json`](../results/semantic_winner_verify.json)):** Unpacked `archive.zip` (`193,411 B`, single member `payload.bin`, SHA-256 `92222ccc67c1e5a7129ccb24c1c81cfe5c8c9d090e070f79843f6e5fefe26576`) into a clean staging directory with zero forbidden dirs (`no_forbidden_dirs: true`) and zero precompiled `.so` (`no_precompiled_so_at_stage: true`, compiled during run). GPU inflate (`cuda:0`, `36.17 s`, `38.9152 s` wall) matched exact `raw_bytes = 3,662,409,600` and `raw_sha256 = 7716924225c5b3a63ba62d93c1b754b400f13028a5753d46df272a555780a4c2`. CPU-only map decode (`CUDA_VISIBLE_DEVICES=""`, `12.68 s`) matched GPU `decoded_maps_sha256 = 84ccbe8b8583d57605a7fa2aad005234219b0c6749af8020b4e81e829408bb40` and equaled the reference uint8 array (`[600, 384, 512]`, `cpu_maps_array_equal_ref: true`). Note: no T4 runner timing check has been performed yet.
+
