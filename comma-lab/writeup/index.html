@@ -1,0 +1,1383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Semantic Dashcam Compression Lab — semantic_v2_rdo (0.67789)</title>
+<meta name="description" content="Single-file offline interactive lab writeup examining how a 193 KB pure-integer semantic codec preserved machine perception (0.67789 reconstructed score on 0.mkv), why HEVC struggled, and what limits remain.">
+<style>
+:root{
+  --bg:#0b0a08;--surface:#141210;--surface-2:#1b1814;--line:#26231f;--line-hi:#3a352e;
+  --ink:#ece7df;--muted:#9d968c;--seg:#38bdf8;--pose:#fb7185;--rate:#f59e0b;--ok:#34d399;
+  --serif:ui-serif,Georgia,Cambria,serif;
+  --sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;
+  --rad:8px;--maxw:1100px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;background:var(--bg);color:var(--ink)}
+body{margin:0;font-family:var(--sans);font-size:15px;line-height:1.62;color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased}
+a{color:var(--seg);text-decoration:none;border-bottom:1px solid rgba(56,189,248,.28)}
+a:hover{border-bottom-color:var(--seg)}
+code,.mono{font-family:var(--mono);font-size:.88em}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.seg-c{color:var(--seg)}.pose-c{color:var(--pose)}.rate-c{color:var(--rate)}.ok-c{color:var(--ok)}.muted{color:var(--muted)}
+
+/* Sticky Top Scoreboard */
+.topbar{position:sticky;top:0;z-index:40;background:rgba(11,10,8,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.topbar-in{max-width:var(--maxw);margin:0 auto;padding:8px 20px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.sb{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-family:var(--mono);font-size:12px;letter-spacing:.01em}
+.sb-dot{width:7px;height:7px;border-radius:50%;background:var(--ok);display:inline-block}
+.sb-name{font-weight:700;color:var(--ink)}
+.sb-sep{color:var(--line-hi)}
+.sb-score{color:var(--ok);font-weight:700}
+.sb-pill{padding:1px 6px;border-radius:4px;background:var(--surface-2);border:1px solid var(--line);color:var(--ink)}
+.sb-pass{background:rgba(52,211,153,.12);border-color:rgba(52,211,153,.35);color:var(--ok);font-weight:600}
+.jump{display:flex;align-items:center;gap:3px;flex-wrap:wrap}
+.jump a{font-family:var(--mono);font-size:11px;padding:3px 6px;border-radius:4px;border:1px solid var(--line);color:var(--muted);background:var(--surface);border-bottom:1px solid var(--line);transition:.15s}
+.jump a:hover,.jump a.active{color:var(--ink);border-color:var(--line-hi);background:var(--surface-2)}
+.jump a.whatif-link{color:var(--rate);border-color:rgba(245,158,11,.35)}
+.jump a.readme-link{color:var(--seg);border-color:rgba(56,189,248,.3)}
+
+/* Layout */
+main{max-width:var(--maxw);margin:0 auto;padding:28px 20px 64px}
+header.hero{padding:18px 0 24px;border-bottom:1px solid var(--line);margin-bottom:28px}
+.kicker{font-family:var(--mono);font-size:11.5px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin:0 0 10px}
+h1{font-family:var(--serif);font-size:clamp(28px,4.2vw,44px);line-height:1.12;letter-spacing:-.015em;margin:0 0 12px;font-weight:700}
+.deck{font-size:17px;line-height:1.52;color:#cfc8be;max-width:790px;margin:0 0 18px}
+.disclosure{background:var(--surface);border:1px solid var(--line);border-left:3px solid var(--rate);border-radius:var(--rad);padding:12px 16px;font-size:13px;color:#d6cfc5;display:flex;gap:10px;align-items:flex-start}
+.disclosure strong{color:var(--rate);font-family:var(--mono);font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;white-space:nowrap;padding-top:2px}
+.warn-box{background:rgba(251,113,133,.06);border:1px solid rgba(251,113,133,.3);border-left:3px solid var(--pose);border-radius:var(--rad);padding:10px 14px;font-size:12.5px;color:#e5d8d9;margin:12px 0}
+
+.kpi-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:20px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:var(--rad);padding:12px 14px}
+.kpi-label{font-family:var(--mono);font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.kpi-val{font-family:var(--mono);font-size:22px;font-weight:700;margin:4px 0 2px;font-variant-numeric:tabular-nums}
+.kpi-sub{font-size:12px;color:var(--muted)}
+
+/* Panels & Comparator */
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--rad);padding:18px;margin-bottom:32px}
+.panel-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.panel-title{font-family:var(--serif);font-size:20px;margin:0;font-weight:700}
+.pill-groups{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:16px}
+.pill-divider{width:1px;height:20px;background:var(--line-hi);margin:0 4px}
+.pill-group-lbl{font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-right:2px}
+button.run-pill{font-family:var(--mono);font-size:12px;padding:5px 10px;border-radius:6px;border:1px solid var(--line-hi);background:var(--surface-2);color:var(--muted);cursor:pointer;transition:.14s}
+button.run-pill:hover{color:var(--ink);border-color:#5a5349}
+button.run-pill.active{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
+button.run-pill.ext{border-style:dashed;background:transparent}
+button.run-pill.ext.active{background:rgba(245,158,11,.15);color:var(--rate);border-color:var(--rate);border-style:dashed}
+button.run-pill.win{border-color:rgba(52,211,153,.45)}
+
+.comp-grid{display:grid;grid-template-columns:1.25fr 1fr;gap:18px;align-items:start}
+.comp-box{background:var(--surface-2);border:1px solid var(--line);border-radius:6px;padding:14px}
+.comp-meta{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.comp-run-name{font-family:var(--mono);font-size:15px;font-weight:700}
+.badge{font-family:var(--mono);font-size:10.5px;padding:2px 6px;border-radius:4px;border:1px solid var(--line-hi);color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.badge-ok{color:var(--ok);border-color:rgba(52,211,153,.4);background:rgba(52,211,153,.09)}
+.badge-ext{color:var(--rate);border-color:rgba(245,158,11,.45);border-style:dashed;background:rgba(245,158,11,.06)}
+.badge-bad{color:var(--pose);border-color:rgba(251,113,133,.4);background:rgba(251,113,133,.08)}
+
+.score-row{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.score-big{font-family:var(--mono);font-size:30px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1}
+.score-delta{font-family:var(--mono);font-size:12.5px}
+
+.stack-track{height:24px;background:#0e0c0a;border:1px solid var(--line);border-radius:5px;overflow:hidden;display:flex;margin:10px 0 8px}
+.stack-seg{height:100%;transition:width .2s ease}
+.stack-seg.s-seg{background:var(--seg)}.stack-seg.s-pose{background:var(--pose)}.stack-seg.s-rate{background:var(--rate)}
+.stack-seg.s-maps{background:var(--seg)}.stack-seg.s-even{background:var(--pose)}.stack-seg.s-code{background:#fb923c}.stack-seg.s-rend{background:var(--ok)}.stack-seg.s-ov{background:#6b645c}
+.term-legend{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+.term-cell{background:var(--surface);border:1px solid var(--line);border-radius:5px;padding:7px 9px}
+.term-cell-k{font-family:var(--mono);font-size:10.5px;color:var(--muted);display:flex;align-items:center;gap:5px}
+.sw{width:8px;height:8px;border-radius:2px;display:inline-block}
+.term-cell-v{font-family:var(--mono);font-size:13.5px;font-weight:700;margin-top:2px;font-variant-numeric:tabular-nums}
+.term-cell-s{font-family:var(--mono);font-size:11px;color:var(--muted)}
+.byte-legend{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-top:8px;font-family:var(--mono);font-size:11.5px}
+.byte-row{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:4px 7px;background:var(--surface);border:1px solid var(--line);border-radius:4px}
+.byte-row span:first-child{display:flex;align-items:center;gap:5px;color:var(--muted)}
+.comp-note{margin:10px 0 0;font-size:12.5px;color:var(--muted);line-height:1.45}
+.scale-bar-wrap{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.scale-lbl{display:flex;justify-content:space-between;font-family:var(--mono);font-size:11px;color:var(--muted);margin-bottom:4px}
+.scale-track{position:relative;height:10px;background:#0e0c0a;border:1px solid var(--line);border-radius:4px;overflow:visible}
+.scale-fill{height:100%;border-radius:3px;background:linear-gradient(90deg,var(--seg),var(--ok));transition:width .2s ease}
+.scale-mark{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--rate)}
+
+/* What-If Calculator */
+.wi-grid{display:grid;grid-template-columns:1.1fr 1fr;gap:18px;align-items:start}
+.wi-control{background:var(--surface-2);border:1px solid var(--line);border-radius:6px;padding:12px 14px;margin-bottom:10px}
+.wi-control:last-child{margin-bottom:0}
+.wi-lbl{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-family:var(--mono);font-size:12px;margin-bottom:6px}
+.wi-lbl strong{color:var(--ink)}
+.wi-val{color:var(--rate);font-weight:700}
+.wi-control input[type="range"]{width:100%;accent-color:var(--rate);cursor:pointer;height:6px}
+.wi-sub{font-size:11.5px;color:var(--muted);margin-top:4px;line-height:1.38}
+.preset-row{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+button.preset-btn{font-family:var(--mono);font-size:11px;padding:3px 8px;border-radius:4px;border:1px solid var(--line-hi);background:var(--surface);color:var(--muted);cursor:pointer;transition:.14s}
+button.preset-btn:hover{color:var(--ink);border-color:var(--rate)}
+button.preset-btn.active{background:var(--rate);color:#0b0a08;border-color:var(--rate);font-weight:700}
+.wi-readout{background:var(--surface-2);border:1px solid var(--line);border-radius:6px;padding:16px}
+.wi-kpi-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.wi-mini{background:var(--surface);border:1px solid var(--line);border-radius:5px;padding:8px 10px}
+.wi-mini-k{font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.wi-mini-v{font-family:var(--mono);font-size:14.5px;font-weight:700;margin-top:2px;font-variant-numeric:tabular-nums}
+
+/* Thesis Sections */
+section.sec{padding:26px 0;border-top:1px solid var(--line);scroll-margin-top:64px}
+.sec-num{font-family:var(--mono);font-size:11.5px;color:var(--seg);letter-spacing:.08em;text-transform:uppercase;display:block;margin-bottom:4px}
+h2{font-family:var(--serif);font-size:clamp(22px,2.8vw,30px);line-height:1.2;margin:0 0 12px;font-weight:700;letter-spacing:-.01em}
+h3{font-family:var(--sans);font-size:15px;font-weight:700;margin:18px 0 8px;color:var(--ink)}
+p{margin:0 0 12px;max-width:78ch}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0}
+.cols-3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--rad);padding:14px 16px}
+.card h4{margin:0 0 6px;font-family:var(--mono);font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink)}
+.card p{font-size:13.5px;color:#cfc8be;margin:0}
+.card.accent-seg{border-top:2px solid var(--seg)}
+.card.accent-pose{border-top:2px solid var(--pose)}
+.card.accent-rate{border-top:2px solid var(--rate)}
+.card.accent-ok{border-top:2px solid var(--ok)}
+.eq{background:var(--surface);border:1px solid var(--line);border-radius:var(--rad);padding:12px 16px;font-family:var(--mono);font-size:13px;overflow-x:auto;margin:12px 0;color:var(--ink)}
+.bridge{background:var(--surface);border:1px solid var(--line);border-radius:var(--rad);padding:12px 15px;font-family:var(--mono);font-size:12.5px;overflow-x:auto;margin:12px 0;color:#ded8cf}
+.footnote{font-size:12.5px;color:var(--muted);border-left:2px solid var(--line-hi);padding-left:12px;margin:12px 0;line-height:1.5}
+
+/* Figure Cards (Light-Plate Framing) */
+figure.fig{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px;margin:16px 0}
+figure.fig .plate{background:#f7f5f0;border-radius:5px;padding:6px;overflow:hidden;cursor:zoom-in;position:relative}
+figure.fig img{display:block;width:100%;height:auto;border-radius:3px}
+figure.fig .plate::after{content:"Click to zoom";position:absolute;right:10px;bottom:10px;font-family:var(--mono);font-size:10px;padding:2px 6px;border-radius:3px;background:rgba(11,10,8,.76);color:#ece7df;opacity:0;transition:.15s;pointer-events:none}
+figure.fig .plate:hover::after{opacity:1}
+figure.fig figcaption{margin-top:8px;font-size:12.5px;color:var(--muted);line-height:1.45;padding:0 2px}
+figure.fig figcaption strong{color:var(--ink);font-family:var(--mono);font-size:11.5px}
+.fig-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0}
+.fig-grid figure.fig{margin:0}
+
+/* Tables */
+.tbl-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--rad);background:var(--surface);margin:14px 0}
+table{width:100%;border-collapse:collapse;font-size:12.5px;font-family:var(--mono);font-variant-numeric:tabular-nums}
+thead th{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line-hi);color:var(--muted);font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;white-space:nowrap;background:var(--surface-2)}
+tbody td{padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+tbody tr:last-child td{border-bottom:none}
+tbody tr.win-row{background:rgba(52,211,153,.07)}
+tbody tr.ext-row{background:rgba(245,158,11,.04)}
+tbody tr.ext-row td{border-top:1px dashed var(--line-hi);color:#d7cfb8}
+tbody tr.ext-row td:first-child{border-left:2px dashed var(--rate)}
+tbody tr.fail-row{background:rgba(251,113,133,.04)}
+tbody tr.followup-row{background:rgba(56,189,248,.05)}
+tbody tr.followup-row td:first-child{border-left:2px solid var(--seg)}
+.r{text-align:right}
+.tbl-note{padding:8px 12px;font-family:var(--sans);font-size:12px;color:var(--muted);border-top:1px solid var(--line);background:var(--surface-2)}
+
+/* Filter Bars */
+.filter-bar{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0;align-items:center}
+.fbtn{font-family:var(--mono);font-size:11.5px;padding:4px 10px;border-radius:5px;border:1px solid var(--line-hi);background:var(--surface);color:var(--muted);cursor:pointer;transition:.14s}
+.fbtn:hover{color:var(--ink)}
+.fbtn.active{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
+.fcount{font-family:var(--mono);font-size:11px;color:var(--muted);margin-left:auto}
+
+/* Dead Lanes Graveyard */
+.grave-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin:10px 0 18px}
+.tomb{background:var(--surface);border:1px solid var(--line);border-top:2px solid var(--pose);border-radius:var(--rad);padding:12px 14px}
+.tomb.cat-Maps{border-top-color:var(--seg)}.tomb.cat-Renderer{border-top-color:var(--ok)}.tomb.cat-Pose{border-top-color:var(--pose)}.tomb.cat-HEVC{border-top-color:var(--rate)}
+.tomb-top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
+.tomb-title{font-weight:700;font-size:14px;color:var(--ink)}
+.tomb-cat{font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:.06em;padding:2px 6px;border-radius:3px;border:1px solid var(--line-hi);color:var(--muted)}
+.tomb-metric{font-family:var(--mono);font-size:12px;color:#ded8cf;margin-bottom:6px}
+.tomb details summary{font-family:var(--mono);font-size:11.5px;color:var(--seg);cursor:pointer;user-select:none}
+.tomb details p{font-size:12.5px;color:var(--muted);margin:6px 0 0;line-height:1.48}
+
+/* Slurm state chips */
+.st{display:inline-block;padding:1px 6px;border-radius:3px;font-size:10.5px;font-weight:700;letter-spacing:.03em}
+.st-COMPLETED{background:rgba(52,211,153,.12);color:var(--ok);border:1px solid rgba(52,211,153,.35)}
+.st-TIMEOUT{background:rgba(245,158,11,.12);color:var(--rate);border:1px solid rgba(245,158,11,.35)}
+.st-FAILED{background:rgba(251,113,133,.12);color:var(--pose);border:1px solid rgba(251,113,133,.35)}
+
+/* Code Blocks & Copy */
+.cmd-wrap{position:relative;margin:10px 0}
+pre{background:var(--surface);border:1px solid var(--line);border-radius:var(--rad);padding:12px 14px;overflow-x:auto;font-family:var(--mono);font-size:12px;line-height:1.55;margin:0;color:#e3ddd4}
+.copy-btn{position:absolute;top:8px;right:8px;font-family:var(--mono);font-size:10.5px;padding:3px 8px;border-radius:4px;border:1px solid var(--line-hi);background:var(--surface-2);color:var(--muted);cursor:pointer}
+.copy-btn:hover{color:var(--ink);border-color:#5a5349}
+.hash-btn{font-family:var(--mono);font-size:10.5px;padding:1px 5px;border-radius:3px;border:1px solid var(--line-hi);background:var(--surface-2);color:var(--muted);cursor:pointer;margin-left:6px}
+.hash-btn:hover{color:var(--ink)}
+
+/* Footer */
+footer{margin-top:36px;padding-top:20px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted);display:grid;grid-template-columns:1.4fr 1fr;gap:16px}
+footer strong{color:var(--ink)}
+
+/* Lightbox */
+.lb{position:fixed;inset:0;z-index:100;background:rgba(6,5,4,.92);display:none;align-items:center;justify-content:center;padding:24px;flex-direction:column;gap:10px}
+.lb.open{display:flex}
+.lb-card{max-width:min(94vw,1260px);max-height:84vh;background:#f7f5f0;border-radius:8px;padding:8px;display:flex;align-items:center;justify-content:center;box-shadow:0 24px 60px rgba(0,0,0,.6)}
+.lb-card img{max-width:100%;max-height:80vh;display:block;border-radius:4px}
+.lb-cap{max-width:900px;color:#ded8cf;font-size:13px;text-align:center;line-height:1.45}
+.lb-close{position:fixed;top:14px;right:18px;font-family:var(--mono);font-size:12px;padding:6px 11px;border-radius:5px;border:1px solid var(--line-hi);background:var(--surface);color:var(--ink);cursor:pointer}
+
+.hidden{display:none!important}
+
+/* Responsive */
+@media (max-width:860px){
+  .comp-grid,.wi-grid,.cols,.fig-grid,.grave-grid,footer{grid-template-columns:1fr}
+  .cols-3{grid-template-columns:1fr 1fr}
+  .kpi-strip{grid-template-columns:repeat(2,1fr)}
+}
+@media (max-width:760px){
+  .topbar-in{padding:8px 12px}
+  main{padding:18px 12px 48px}
+  .cols-3,.term-legend,.byte-legend,.wi-kpi-row{grid-template-columns:1fr}
+  .kpi-strip{grid-template-columns:1fr 1fr}
+  .sb-hide-sm{display:none}
+  .jump a{padding:2px 5px}
+  .pill-divider{display:none}
+}
+@media print{
+  html,body{background:#fff;color:#111}
+  .topbar,.lb,.copy-btn,.hash-btn,.filter-bar,.pill-groups,.preset-row,figure.fig .plate::after{display:none!important}
+  .panel,.card,.tomb,.kpi,.eq,.bridge,pre,.tbl-wrap,figure.fig,.wi-control,.wi-readout{background:#fff;border-color:#ccc;color:#111;break-inside:avoid}
+  .disclosure{background:#f9f5ec;border-color:#c9a24b;color:#222}
+  .warn-box{background:#fdf2f4;border-color:#c66;color:#222}
+  .muted,figure.fig figcaption,.kpi-label,.kpi-sub,.tomb details p,.wi-sub{color:#444}
+  tbody tr.win-row{background:#eef8f3}
+  .tomb details[open] p,.tomb details p{display:block}
+  a{color:#0b5575;border-bottom:none}
+}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="topbar-in">
+    <div class="sb" aria-label="Winner scoreboard">
+      <span class="sb-dot" aria-hidden="true"></span>
+      <span class="sb-name">semantic_v2_rdo</span>
+      <span class="sb-sep">&middot;</span>
+      <span class="sb-score">0.67789</span>
+      <span class="sb-sep">&middot;</span>
+      <span class="sb-pill">193,411 B</span>
+      <span class="sb-pill sb-hide-sm">4.82&times; score ratio vs CRF 26</span>
+      <span class="sb-pill sb-pass">Job 3767 PASS</span>
+    </div>
+    <nav class="jump" aria-label="Section navigation">
+      <a href="#s1">1</a><a href="#s2">2</a><a href="#s3">3</a><a href="#s4">4</a>
+      <a href="#s5">5</a><a href="#s6">6</a><a href="#s7">7</a><a href="#s8">8</a>
+      <a href="#s9">9</a><a href="#s10" class="whatif-link">What-If</a><a href="#s11">11</a>
+      <a href="#s12">12</a><a href="#s13">13</a>
+      <a href="./README.md" class="readme-link">README.md</a>
+    </nav>
+  </div>
+</div>
+
+<main>
+  <header class="hero">
+    <p class="kicker">comma-lab &middot; Semantic Dashcam Compression &middot; Public Clip 0.mkv (600 Pairs)</p>
+    <h1>Pure-Integer Semantic Coding Cuts Dashcam Score to 0.67789</h1>
+    <p class="deck">How a 193 KB semantic codec preserved machine perception, why conventional compression struggled, and what prevented us from reaching the leaderboard frontier.</p>
+    <div class="disclosure" role="note">
+      <strong>Disclosure</strong>
+      <span>AI-assisted research lab (<strong>not an official submission</strong>, no upstream PR). All local scores are <strong>reconstructed scores</strong> on the single public clip (<code>0.mkv</code>, 600 pairs, DALI ground truth) using rounded 8-decimal evaluator distortions plus exact archive byte rate on NVIDIA A100 / MIG slices (<strong>not T4-certified</strong>). External references (<code>#158</code>, <code>#160</code>) are displayed strictly for context and were not reproduced here.</span>
+    </div>
+    <div class="kpi-strip">
+      <div class="kpi">
+        <div class="kpi-label">Reconstructed Score</div>
+        <div class="kpi-val ok-c">0.67789</div>
+        <div class="kpi-sub">Printed <code>0.68</code> &middot; exact <code>0.67788747</code></div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Archive Size</div>
+        <div class="kpi-val rate-c">193,411 B</div>
+        <div class="kpi-sub">vs 37,545,489 B orig (<code>0.515%</code>)</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Local Score Ratio</div>
+        <div class="kpi-val seg-c">4.82&times;</div>
+        <div class="kpi-sub">vs CRF 26 (<code>3.26643</code>) &middot; 6.55&times; vs GOP 1</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Open Frontier Gap</div>
+        <div class="kpi-val pose-c">7.68&times; / 9.80&times;</div>
+        <div class="kpi-sub">vs <code>#158</code> (0.0883) &amp; <code>#160</code> (0.0692)</div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Interactive Run Comparator & Archive Byte Bar -->
+  <section class="panel" id="comparator" aria-label="Interactive Run Comparator">
+    <div class="panel-head">
+      <h2 class="panel-title">Interactive Run Comparator &amp; Archive Byte Bar</h2>
+      <span class="muted mono" style="font-size:11.5px">Select any local run (incl. frozen-pose ablation) or dashed external reference</span>
+    </div>
+    <div class="pill-groups" id="run-pills" role="tablist" aria-label="Runs"></div>
+    <div class="comp-grid">
+      <div class="comp-box">
+        <div class="comp-meta">
+          <span class="comp-run-name" id="c-name">semantic_v2_rdo</span>
+          <span class="badge badge-ok" id="c-badge">Local Winner &middot; a100_3g.20gb</span>
+        </div>
+        <div class="score-row">
+          <span class="score-big" id="c-score">0.67789</span>
+          <span class="score-delta" id="c-delta">Winner baseline</span>
+        </div>
+        <div class="stack-track" id="c-score-bar" aria-label="Stacked score terms"></div>
+        <div class="term-legend" id="c-term-legend"></div>
+        <p class="comp-note" id="c-note"></p>
+      </div>
+      <div class="comp-box">
+        <div class="comp-meta">
+          <span class="comp-run-name" style="font-size:13.5px">Container Byte Breakdown</span>
+          <span class="mono" id="b-total" style="font-size:13px;font-weight:700;color:var(--rate)">193,411 B</span>
+        </div>
+        <div class="stack-track" id="c-byte-bar" aria-label="Container byte breakdown"></div>
+        <div class="byte-legend" id="c-byte-legend"></div>
+        <div class="scale-bar-wrap">
+          <div class="scale-lbl">
+            <span>Size vs CRF 26 (1,228,672 B)</span>
+            <span id="b-ratio">15.7%</span>
+          </div>
+          <div class="scale-track" id="b-scale-track">
+            <div class="scale-fill" id="b-scale-fill" style="width:15.7%"></div>
+            <div class="scale-mark" id="b-mark-160" style="left:7.84%" title="#160: 96,386 B"></div>
+          </div>
+          <div class="scale-lbl" style="margin-top:4px;font-size:10px">
+            <span>0 B</span>
+            <span class="rate-c">&#9646; #160 (96,386 B)</span>
+            <span>1.23 MB</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 1 -->
+  <section class="sec" id="s1">
+    <span class="sec-num">Section 1</span>
+    <h2>Task, Metric &amp; Experimental Setup</h2>
+    <p>The comma video compression challenge evaluates how tightly a decoder-only archive reproduces two downstream perception models on <code>0.mkv</code> (600 frame pairs, 1,200 RGB frames = <code>3,662,409,600</code> raw bytes, <code>original_bytes = 37,545,489</code>). SegNet scores the odd frame of each pair at <code>384 &times; 512</code> across 5 classes (<code>117,964,800</code> pixels total); PoseNet scores each pair of frames (6D pose). Lower total score is better:</p>
+    <div class="eq">reconstructed_score = <span class="seg-c">100 &times; SegNet_dist</span> + <span class="pose-c">&radic;(10 &times; PoseNet_dist)</span> + <span class="rate-c">25 &times; (archive_bytes / 37,545,489)</span></div>
+    <p>Holding pose fixed, one SegNet pixel mismatch costs <code>100 / 117,964,800</code>, which equals <strong>1.2731 compressed bytes</strong> (<code>10.1849 bits</code>). Every byte saved on a semantic map only pays off if it avoids flipping a rendered SegNet label. All primary measurements use NVIDIA DALI decoding (<code>results/dali.json</code>); under the same GPU scorer, DALI and PyAV disagreed on <code>20,672 / 117,964,800</code> labels (<code>0.0175%</code>, <code>results/loaders.json</code>), so loader choice is pinned strictly across the entire semantic campaign.</p>
+    <div class="cols-3">
+      <div class="card">
+        <h4>Deterministic Math</h4>
+        <p><code>NVIDIA_TF32_OVERRIDE=0</code>, <code>allow_tf32=False</code>, seed <code>1234</code>, batch <code>16</code>, and zero floating-point operations in <code>codec/map_coder.c</code>.</p>
+      </div>
+      <div class="card">
+        <h4>Hardware &amp; MIG</h4>
+        <p>Measured on <code>gpu-a240</code> A100 PCIe 40 GB and MIG slices (<code>a100_3g.20gb</code>, <code>a100_2g.10gb</code>). <strong>No T4 timing</strong> has been run yet.</p>
+      </div>
+      <div class="card">
+        <h4>Official Controls</h4>
+        <p>HEVC profiles use upstream <code>baseline_fast</code> decoder. GOP 16 matched CPU (<code>3.70994</code>) vs CUDA (<code>3.70954</code>) within <code>0.00040</code>.</p>
+      </div>
+    </div>
+    <div class="fig-grid">
+      <figure class="fig">
+        <div class="plate"><img src="./assets/fig01_score_progression.png" alt="Score progression from GOP 1 and HEVC controls through semantic_v1, v2, v2_rdo, and v3" loading="lazy"></div>
+        <figcaption><strong>Fig 01 &mdash; Score Progression.</strong> Stacked <span class="seg-c">SegNet</span>, <span class="pose-c">PoseNet</span>, and <span class="rate-c">Rate</span> terms across local controls and semantic runs alongside external references (<code>#158</code>, <code>#160</code>).</figcaption>
+      </figure>
+      <figure class="fig">
+        <div class="plate"><img src="./assets/fig02_byte_vs_score_budget.png" alt="Archive byte size versus total challenge score across local and external references" loading="lazy"></div>
+        <figcaption><strong>Fig 02 &mdash; Byte vs. Score Budget.</strong> Semantic codecs collapse archive size below <code>202 KB</code> while cutting reconstructed score roughly 5&times; below slow x265 HEVC.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- Section 2 -->
+  <section class="sec" id="s2">
+    <span class="sec-num">Section 2</span>
+    <h2>Run Comparison &amp; Complete 10+2 Reconstructed Score Ledger</h2>
+    <p>All 10 local runs (including CPU <code>GOP 1</code> and follow-up ablation <code>semantic_v2_rdo_frozen_pose</code>) plus both external references are recorded below. Scores are <strong>reconstructed scores</strong> computed from rounded 8-decimal evaluator distortions plus exact byte rate. Timing columns separate <code>Encode (s)</code>, <code>Inflate (s)</code>, and <code>Eval (s)</code> so HEVC encoding durations never mix with semantic archive inflation.</p>
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Run</th>
+            <th>Source / Slice</th>
+            <th class="r">ZIP Bytes</th>
+            <th class="r seg-c">SegNet (100&times;)</th>
+            <th class="r pose-c">PoseNet (&radic;10&times;)</th>
+            <th class="r rate-c">Rate Term</th>
+            <th class="r">Reconst. Score</th>
+            <th class="r">Encode (s)</th>
+            <th class="r">Inflate (s)</th>
+            <th class="r">Eval (s)</th>
+          </tr>
+        </thead>
+        <tbody id="runs-tbody"></tbody>
+      </table>
+      <div class="tbl-note">
+        <strong>Exact <code>semantic_v2_rdo</code> terms:</strong> <code>segnet_term = 0.096963</code> (14.30%), <code>posenet_term = 0.45214002</code> (66.70%), <code>rate_term = 0.12878445</code> (19.00%), <code>score_exact = 0.67788747</code>.
+        <code>gop1</code> uses real CPU measurements (<code>results/gop1_cpu.json</code>: <code>2,248,688 B</code>, <code>0.94703 + 1.99635 + 1.49731 = 4.44069</code>, encode <code>6.72 s</code>, eval <code>232.28 s</code>).
+        <code>gop16</code> SegNet term is <strong><code>1.05074</code></strong> (<code>0.01050737 &times; 100</code>).
+      </div>
+    </div>
+    <div class="bridge">
+      <strong>semantic_v2_rdo byte bridge (SMVC v1, deflated single-member ZIP):</strong><br>
+      <span class="seg-c">170,717</span> (maps) + <span class="pose-c">10,580</span> (even_weights) + <span style="color:#fb923c">6,328</span> (pose_codes) + <span class="ok-c">5,817</span> (renderer) = <strong>193,442</strong> sections sum + <strong>112</strong> framing &minus; <strong>143</strong> deflate = <strong>193,411 B</strong>
+    </div>
+    <p class="footnote"><strong>Stage attribution for the 1-pixel SegNet difference:</strong> In-loop RDO optimization (<code>semantic_v2_rdo_maps.json</code>) logs <code>114,381</code> mismatches (<code>segnet_dist = 0.00096962</code>), while full <code>inflate.py</code> reload evaluation (<code>semantic_v2_rdo_rend_compare.json</code> and <code>plot_cache.json</code>) logs <code>114,382</code> mismatches for the same <code>w32</code> renderer &mdash; a 1-pixel difference out of <code>117,964,800</code> pixels across stages (official evaluator prints <code>0.00096963</code>).<br>
+    <strong><code>7&times;10<sup>&minus;8</sup></code> PoseNet stage delta:</strong> In-memory <code>semantic_v2_rdo_pose.json</code> logs <code>pose_mse = 0.02044313</code> (<code>pose_term = 0.45214080</code>), while full archive evaluation (<code>semantic_v2_rdo_eval.json</code>) logs <code>0.02044306</code> (<code>pose_term = 0.45214002</code>) &mdash; a delta of <code>7e-8</code> MSE (<code>&lt;1e-6</code> score). Similar sub-<code>1e-7</code> deltas appear on <code>v2</code> (<code>0.02485936</code> vs <code>0.02485931</code>) and <code>v3</code> (<code>0.17784932</code> vs <code>0.17784929</code>).</p>
+  </section>
+
+  <!-- Section 3 (NEW: What the Decoder Actually Sees) -->
+  <section class="sec" id="s3">
+    <span class="sec-num">Section 3 &middot; Visual Inspection</span>
+    <h2>What the Decoder Actually Sees</h2>
+    <p>Numbers alone hide how violently a semantic codec trades human fidelity for machine-perception preservation. Comparing original <code>0.mkv</code> frames, our best conventional HEVC control (<code>CRF 26</code>, <code>1,228,672 B</code>), and <code>semantic_v2_rdo</code> (<code>193,411 B</code>) across three diagnostic pairs exposes both why semantic coding wins overall and where its PoseNet carrier breaks down.</p>
+    <figure class="fig">
+      <div class="plate"><img src="./assets/fig11_original_vs_hevc_vs_semantic.jpg" alt="Side-by-side comparison of Original, HEVC CRF 26, and semantic_v2_rdo frames for pairs 317, 522, and 523" loading="lazy"></div>
+      <figcaption><strong>Fig 11 &mdash; Original vs. HEVC CRF 26 vs. semantic_v2_rdo.</strong> Three-way visual comparison on diagnostic pairs <code>#317</code> (odd <code>635</code>), <code>#522</code> (odd <code>1045</code>), and <code>#523</code> (even <code>1046</code> + odd <code>1047</code>). Semantic discards texture irrelevant to SegNet while preserving sharp class boundaries, yet suffers a severe PoseNet failure on <code>#523</code>.</figcaption>
+    </figure>
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Pair (Raw Frame Indices)</th>
+            <th>Role</th>
+            <th class="r seg-c">HEVC Seg Err</th>
+            <th class="r seg-c">Semantic Seg Err</th>
+            <th class="r pose-c">HEVC Pose MSE</th>
+            <th class="r pose-c">Semantic Pose MSE</th>
+            <th class="r">Pose Ratio (Sem/HEVC)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>#317</strong> (odd <code>635</code>, even <code>634</code>)</td>
+            <td>Representative (max RDO edits: <code>30</code>)</td>
+            <td class="r">1,160</td>
+            <td class="r ok-c">178 (6.52&times; fewer)</td>
+            <td class="r">0.597279</td>
+            <td class="r ok-c">0.000555</td>
+            <td class="r ok-c">0.0009&times;</td>
+          </tr>
+          <tr>
+            <td><strong>#522</strong> (odd <code>1045</code>, even <code>1044</code>)</td>
+            <td>Worst SegNet frame (<code>20</code> RDO edits)</td>
+            <td class="r">3,020</td>
+            <td class="r ok-c">1,797 (1.68&times; fewer)</td>
+            <td class="r">0.894832</td>
+            <td class="r ok-c">0.000698</td>
+            <td class="r ok-c">0.0008&times;</td>
+          </tr>
+          <tr class="fail-row">
+            <td><strong>#523</strong> (even <code>1046</code> + odd <code>1047</code>)</td>
+            <td>Worst PoseNet pair (<code>21.6%</code> of MSE sum)</td>
+            <td class="r">1,640</td>
+            <td class="r ok-c">271 (6.05&times; fewer)</td>
+            <td class="r">1.047361</td>
+            <td class="r pose-c"><strong>2.653704</strong></td>
+            <td class="r pose-c"><strong>2.53&times; worse</strong></td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="tbl-note">Indexing: 0-based pair <code>i</code> uses raw frames <code>even = 2i</code>, <code>odd = 2i+1</code>; SegNet evaluates <code>odd = 2i+1</code>. Source: <code>writeup/data/plot_cache.json</code> (<code>three_way_stats</code>). On <code>#523</code>, HEVC beats <code>semantic_v2_rdo</code> on PoseNet by <code>2.53&times;</code> even though Semantic cuts SegNet errors by <code>6.05&times;</code>.</div>
+    </div>
+  </section>
+
+  <!-- Section 4 (NEW: Where Every Score Improvement Came From) -->
+  <section class="sec" id="s4">
+    <span class="sec-num">Section 4 &middot; Attribution</span>
+    <h2>Where Every Score Improvement Came From</h2>
+    <p>A single end-to-end jump can hide which component actually moved the score. Adding the controlled follow-up run <code>semantic_v2_rdo_frozen_pose</code> (Job <code>3770</code>, <code>a100_3g.20gb</code>, <code>193,543 B</code>, <code>0.76464</code>) separates the effect of RDO map edits from retraining the neural pose carrier on those edited odd frames.</p>
+    <figure class="fig">
+      <div class="plate"><img src="./assets/fig12_score_waterfall_and_limits.png" alt="Score waterfall decomposing transitions from GOP 1 to semantic_v2_rdo alongside frontier limits" loading="lazy"></div>
+      <figcaption><strong>Fig 12 &mdash; Score Waterfall &amp; Architectural Limits.</strong> Step-by-step decomposition of every <span class="seg-c">SegNet</span>, <span class="pose-c">PoseNet</span>, and <span class="rate-c">Rate</span> shift from CPU <code>GOP 1</code> through <code>semantic_v2_rdo</code>, paired with the frozen-pose check and frontier gap.</figcaption>
+    </figure>
+    <div class="cols">
+      <div class="card accent-pose">
+        <h4>Frozen-Pose Ablation Finding (Job 3770)</h4>
+        <p>Keeping <code>v2</code>&rsquo;s frozen pose carrier on RDO-edited maps (<code>semantic_v2_rdo_frozen_pose</code>) <strong>hurt</strong> total score by <strong><code>+0.02934</code></strong> (<code>0.73530 &rarr; 0.76464</code>): PoseNet jumped <code>+0.04021</code>, outweighing SegNet (<code>&minus;0.01014</code>) and rate (<code>&minus;0.00073</code>). Retraining the pose carrier on the RDO maps recovered <code>&minus;0.08675</code> (<code>0.76464 &rarr; 0.67789</code>).</p>
+      </div>
+      <div class="card accent-ok">
+        <h4>Attribution of Net <code>v2 &rarr; v2_rdo</code> (<code>&minus;0.05741</code>)</h4>
+        <p>In the end-to-end gain from <code>semantic_v2</code> to <code>semantic_v2_rdo</code>, <strong>PoseNet accounts for <code>80.9%</code></strong> (<code>&minus;0.04645</code>), SegNet accounts for <code>17.7%</code> (<code>&minus;0.01014</code>), and archive bytes account for just <code>1.4%</code> (<code>&minus;0.00082</code>). Even an RDO map pass required pose co-adaptation to pay off.</p>
+      </div>
+    </div>
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Transition</th>
+            <th class="r seg-c">&Delta; SegNet</th>
+            <th class="r pose-c">&Delta; PoseNet</th>
+            <th class="r rate-c">&Delta; Rate</th>
+            <th class="r">&Delta; Total</th>
+            <th>Primary Mechanism</th>
+          </tr>
+        </thead>
+        <tbody id="waterfall-tbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Section 5 -->
+  <section class="sec" id="s5">
+    <span class="sec-num">Section 5</span>
+    <h2>Codec Architecture (<code>SMVC</code> v1)</h2>
+    <p>Instead of compressing pixels that perception models ignore, <code>submissions/semantic_v1/</code> compresses the two minimal representations that drive SegNet and PoseNet directly. The container (<code>codec/archive.py</code>) uses magic <code>SMVC</code> v1, canonical alphabetical section ordering, per-section CRC32, and a container CRC32 footer. Exact framing overhead is <code>10 B</code> header + <code>4 B</code> footer + <code>4 &times; 16 B</code> section headers + <code>34 B</code> UTF-8 section names = <strong><code>112 B</code></strong>, identically across <code>v1</code>, <code>v2</code>, <code>v2_rdo_frozen_pose</code>, <code>v2_rdo</code>, and <code>v3</code>.</p>
+    <div class="cols-3">
+      <div class="card">
+        <h4>1. Map Stream (88.27%)</h4>
+        <p><code>170,717 B</code> lossless pure-integer C99 context-mixing range coder output (<code>codec/map_coder.c</code>) for <code>600 &times; 384 &times; 512</code> uint8 labels.</p>
+      </div>
+      <div class="card">
+        <h4>2. Semantic Renderer (3.01%)</h4>
+        <p><code>5,817 B</code> 8-bit quantized dilated ConvNet (<code>w32</code>, <code>6,467</code> params, dilations <code>[1,2,4]</code>) converting maps into odd RGB frames.</p>
+      </div>
+      <div class="card">
+        <h4>3. Pose Carrier (8.74%)</h4>
+        <p><code>10,580 B</code> quantized network weights + <code>6,328 B</code> 12-bit per-pair codes driving warped even-frame synthesis for PoseNet.</p>
+      </div>
+    </div>
+    <p>During evaluation, <code>tools/eval_submission.py</code> stages <em>only</em> decoder sources (<code>__init__.py</code>, <code>codec/{*.py,map_coder.c}</code>, <code>inflate.py</code>, <code>inflate.sh</code>) with no <code>videos/</code>, no <code>models/</code>, no <code>tools/</code>, and no precompiled <code>.so</code>. The inflater compiles <code>codec/libmap_coder.so</code> on the fly and writes all <code>1,200</code> RGB frames deterministically.</p>
+    <figure class="fig">
+      <div class="plate"><img src="./assets/fig03_codec_architecture.png" alt="SMVC v1 semantic codec encoder and decoder-only architecture diagram" loading="lazy"></div>
+      <figcaption><strong>Fig 03 &mdash; Codec Architecture.</strong> End-to-end <code>SMVC</code> v1 container layout and isolated decoder-only inflation path (<code>maps</code>, <code>renderer</code>, <code>even_weights</code>, <code>pose_codes</code>).</figcaption>
+    </figure>
+  </section>
+
+  <!-- Section 6 -->
+  <section class="sec" id="s6">
+    <span class="sec-num">Section 6</span>
+    <h2>Pure-Integer Map Coder &amp; Spatial Bit Cost</h2>
+    <p><code>codec/map_coder.c</code> implements a deterministic, zero-float, 7-model adaptive context-mixing 64-bit carry-safe range coder (<code>TOTAL = 65,536</code>, min freq <code>1</code> per class, ~7.3 MB L3-friendly tables). It mixes exact spatial-temporal tables (<code>T0</code>, <code>T1</code>, <code>T2</code>), hashed extended spatial/temporal tables (<code>T3</code>&ndash;<code>T5</code>), and a fast local/static regime table (<code>T6</code>). Encoder, decoder, and <code>bit_cost</code> share identical integer probability math.</p>
+    <div class="cols">
+      <div class="card">
+        <h4>Scan Direction Reversal (Job 3758)</h4>
+        <p>E05&rsquo;s causal ideal-log-loss probe favored <code>bottom_up</code> (<code>3,099.96</code> vs <code>3,173.28</code> bits/map, <code>&minus;5,499 B</code> proxy). The real C99 integer coder reversed that result: <strong><code>top_down = 171,813 B</code></strong> (<code>286.355 B/frame</code>, <code>0.01165 bpp</code>) beat <code>bottom_up = 172,044 B</code> (<code>+231 B</code>).</p>
+      </div>
+      <div class="card">
+        <h4>Bit-Cost Concentration &amp; Accuracy</h4>
+        <p><code>bit_cost_map.npy</code> predicted <code>171,786.375 B</code> (within <strong><code>&minus;26.625 B</code></strong> of the actual bitstream). Cost is heavily skewed: <code>301,311</code> pixels &gt;1 bit consume <strong><code>67.75%</code></strong> of bits, and <code>116,216</code> pixels &gt;3 bits consume <strong><code>44.56%</code></strong>.</p>
+      </div>
+    </div>
+    <div class="fig-grid">
+      <figure class="fig">
+        <div class="plate"><img src="./assets/fig04_bit_cost_spatial_map.jpg" alt="Spatial heat map of semantic map bit cost along class boundaries" loading="lazy"></div>
+        <figcaption><strong>Fig 04 &mdash; Spatial Bit-Cost Map.</strong> Nearly all entropy sits on thin moving object and road-edge boundaries (4-neighbor edges = <code>2,551,338 px</code> = <code>2.16%</code> of pixels): <strong><code>88.20%</code></strong> under the <code>E02</code> proxy vs <strong><code>87.54%</code></strong> under the actual C99 coder (<code>bit_cost_map.npy</code>).</figcaption>
+      </figure>
+      <figure class="fig">
+        <div class="plate"><img src="./assets/fig05_map_coder_diagnostics.png" alt="Map coder scan direction, bit-cost accuracy, and tail concentration diagnostics" loading="lazy"></div>
+        <figcaption><strong>Fig 05 &mdash; Map Coder Diagnostics.</strong> Real C99 coder vs. E05 proxy, encode/decode timing (<code>11.75 s</code> enc / <code>12.60 s</code> dec), and bit-tail concentration.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- Section 7 -->
+  <section class="sec" id="s7">
+    <span class="sec-num">Section 7</span>
+    <h2>Two-Pass Exact-Coder RDO Map Search</h2>
+    <p>Armed with the exact <code>bit_cost</code> estimator and the frozen <code>w32</code> renderer, Job <code>3763</code> ran two passes of rate-distortion optimization directly against the true range-coder objective (<code>bit_threshold = 3.0</code>, <code>max_candidates_per_frame = 128</code>, <code>min_spacing = 48</code>, evaluating <code>76,800</code> candidates per pass in <code>868.38 s</code> total).</p>
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Stage</th>
+            <th class="r">Map Bytes</th>
+            <th class="r">In-Loop SegNet Errors</th>
+            <th class="r">SegNet Dist</th>
+            <th class="r">Partial Score</th>
+            <th class="r">Accepted Zero-Dist</th>
+            <th class="r">Phase-2 Lossy</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Before RDO (raw DALI)</td>
+            <td class="r">171,813</td>
+            <td class="r">126,346</td>
+            <td class="r">0.00107105</td>
+            <td class="r">0.22150806</td>
+            <td class="r">&mdash;</td>
+            <td class="r">&mdash;</td>
+          </tr>
+          <tr>
+            <td>Pass 1 (<code>424.43 s</code>)</td>
+            <td class="r">171,285 (<code>&minus;528</code>)</td>
+            <td class="r">118,481 (<code>&minus;7,865</code>)</td>
+            <td class="r">0.00100438</td>
+            <td class="r">0.21448924</td>
+            <td class="r ok-c">6,898</td>
+            <td class="r pose-c">Rejected (+52 err / &minus;4 B)</td>
+          </tr>
+          <tr class="win-row">
+            <td><strong>Pass 2 (<code>423.52 s</code>)</strong></td>
+            <td class="r"><strong>170,717 (<code>&minus;568</code>)</strong></td>
+            <td class="r"><strong>114,381 (<code>&minus;4,100</code>)</strong></td>
+            <td class="r"><strong>0.00096962</strong></td>
+            <td class="r ok-c"><strong>0.21063542</strong></td>
+            <td class="r ok-c"><strong>5,987</strong></td>
+            <td class="r pose-c">Rejected (+83 err / &minus;13 B)</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="tbl-note">Combined in-loop result: <strong><code>12,885</code></strong> zero-distortion edits accepted (<code>12,853</code> unique changed pixels, <code>lossy_edits = 0</code>), reducing map size by <strong><code>&minus;1,096 B</code></strong>, in-loop errors by <strong><code>&minus;11,965</code></strong>, and partial score by <strong><code>&minus;0.01087264</code></strong>. Full <code>inflate.py</code> reload eval records <code>114,382</code> errors (Section 2).</div>
+    </div>
+    <p>Notably, every accepted edit both shrank the bitstream <em>and</em> reduced SegNet mismatches. Both passes explicitly tried lossy phase-2 flips when zero-distortion gains ran thin; both harmed the partial score and were rejected by the exact gate.</p>
+    <figure class="fig">
+      <div class="plate"><img src="./assets/fig06_rdo_two_pass_trajectory.png" alt="Two-pass exact-coder RDO trajectory showing bytes, SegNet errors, and rejected phase-2 lossy edits" loading="lazy"></div>
+      <figcaption><strong>Fig 06 &mdash; Two-Pass RDO Trajectory.</strong> Simultaneous byte and error drops across Pass 1 and Pass 2 zero-distortion phases, with rejected phase-2 lossy candidates marked.</figcaption>
+    </figure>
+  </section>
+
+  <!-- Section 8 -->
+  <section class="sec" id="s8">
+    <span class="sec-num">Section 8</span>
+    <h2>Quantized Semantic Renderer &amp; Stage-3 Rollback Guard</h2>
+    <p>The odd-frame synthesizer (<code>codec/renderer.py</code>) is a compact dilated ConvNet (<code>width = 32</code>, dilations <code>[1, 2, 4]</code>, <code>6,467</code> parameters, 8-bit weights, <code>5,817 B</code> serialized). Training took <code>579.58 s</code> (<code>1,800</code> main steps + <code>400</code> QAT steps, batch <code>8</code>, seed <code>1234</code>), reaching <code>126,346</code> total mismatches on raw DALI maps (mean <code>210.58</code>/map, min <code>116</code>, max <code>1,822</code>).</p>
+    <div class="cols">
+      <div class="card">
+        <h4>Stage-3 Rollback Guard (Job 3765)</h4>
+        <p>Fine-tuning <code>w32</code> on RDO-edited maps (targeting original DALI labels) regressed full reload errors from <strong><code>114,382</code></strong> (<code>partial = 0.10083612</code>) to <strong><code>121,506</code></strong> (<code>partial = 0.10687521</code>) at identical <code>5,817 B</code>. The automated guard reverted to the original <code>w32</code> weights.</p>
+      </div>
+      <div class="card">
+        <h4>Wider <code>w48</code> Attempt (Timed Out)</h4>
+        <p><code>width = 48</code> (<code>2,000</code> steps + QAT) hit Slurm wall limits twice: step <code>800/2000</code> in Job <code>3759</code> (<code>30m</code>) and step <code>1800/2000</code> (<code>err = 0.00088</code>) in Job <code>3761</code> (<code>45m</code> on <code>a100_3g.20gb</code>), leaving <code>w32</code> as the shipping renderer.</p>
+      </div>
+    </div>
+    <figure class="fig">
+      <div class="plate"><img src="./assets/fig07_renderer_visual_and_errors.jpg" alt="Visual comparison of synthesized odd frames and per-frame SegNet error distribution" loading="lazy"></div>
+      <figcaption><strong>Fig 07 &mdash; Renderer Output &amp; Error Distribution.</strong> Synthesized odd-frame samples alongside per-frame mismatch counts (mean <code>210.58</code>, peak spike <code>1,822</code>; stage attribution for <code>114,381</code> vs <code>114,382</code> noted in Section 2).</figcaption>
+    </figure>
+  </section>
+
+  <!-- Section 9 -->
+  <section class="sec" id="s9">
+    <span class="sec-num">Section 9</span>
+    <h2>Neural Pose Carrier, Coupled <code>v3</code> Regression &amp; Tail Outliers</h2>
+    <p>PoseNet receives each pair of consecutive frames. Even frames are generated by a quantized convolutional pose carrier (<code>codec/even_frames.py</code>) conditioned on learned per-pair latent codes. Because the score term uses a square root (<code>&radic;(10 &times; MSE)</code>), a handful of catastrophic outlier pairs dominate the objective even when median error sits near <code>0.0005</code>.</p>
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Run</th>
+            <th><code>code_proj</code></th>
+            <th class="r"><code>code_dim / bits</code></th>
+            <th class="r">Params</th>
+            <th class="r">Pose Bytes</th>
+            <th class="r">Clamps</th>
+            <th class="r">Pre-polish MSE</th>
+            <th class="r">Final MSE*</th>
+            <th class="r">p50 / p90 / p99 / max</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>semantic_v1</code></td>
+            <td>&mdash;</td>
+            <td class="r">18 / 8</td>
+            <td class="r">7,779</td>
+            <td class="r">17,896</td>
+            <td class="r">&mdash;</td>
+            <td class="r">&mdash;</td>
+            <td class="r">0.04320513</td>
+            <td class="r">&mdash;</td>
+          </tr>
+          <tr>
+            <td><code>semantic_v2</code></td>
+            <td><span class="ok-c">true</span></td>
+            <td class="r">8 / 12</td>
+            <td class="r">11,557</td>
+            <td class="r">17,040</td>
+            <td class="r">5</td>
+            <td class="r">0.02746047</td>
+            <td class="r">0.02485936</td>
+            <td class="r">0.00049 / 0.00299 / 0.637 / 2.378</td>
+          </tr>
+          <tr class="win-row">
+            <td><strong><code>semantic_v2_rdo</code></strong></td>
+            <td><span class="ok-c">true</span></td>
+            <td class="r"><strong>8 / 12</strong></td>
+            <td class="r"><strong>11,557</strong></td>
+            <td class="r"><strong>16,908</strong></td>
+            <td class="r"><strong>3</strong></td>
+            <td class="r"><strong>0.02362337</strong></td>
+            <td class="r ok-c"><strong>0.02044313</strong></td>
+            <td class="r"><strong>0.00053 / 0.01689 / 0.347 / 2.654</strong></td>
+          </tr>
+          <tr class="fail-row">
+            <td><code>semantic_v3</code>**</td>
+            <td><span class="pose-c">false</span></td>
+            <td class="r">18 / 12</td>
+            <td class="r">12,675</td>
+            <td class="r">25,306</td>
+            <td class="r">0</td>
+            <td class="r">0.21664524</td>
+            <td class="r pose-c">0.17784932</td>
+            <td class="r">0.00052 / 0.26659 / 3.360 / 12.835</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="tbl-note">*In-memory values from <code>semantic_*_pose.json</code>. Post-inflate evaluator MSEs differ by &le;<code>7e-8</code> (<code>semantic_v2_rdo_eval.json</code>: <code>0.02044306</code>).<br>
+      **<strong>Coupled multi-knob regression (<code>job5_semantic_v3.sh</code>):</strong> <code>semantic_v3</code> changed <em>eight</em> knobs simultaneously &mdash; <code>code_proj=False</code>, <code>code_dim=18</code>, <code>stage1_steps=1000</code>, <code>stage1_joint_steps=800</code>, <code>stage2_iters=200</code>, <code>scale_mult=3.0</code>, <code>polish_iters=300</code>, and <code>polish2</code> (<code>top=32, iters=600</code>). Do <strong>not</strong> attribute its <code>8.70&times;</code> MSE regression (<code>p99</code> <code>9.67&times;</code> worse, <code>pose_codes</code> <code>6,328 &rarr; 13,652 B</code>) to <code>code_proj</code> in isolation.</div>
+    </div>
+    <div class="fig-grid">
+      <figure class="fig">
+        <div class="plate"><img src="./assets/fig08_posenet_tail_outliers.png" alt="PoseNet MSE heavy-tail distribution across semantic_v2, semantic_v2_rdo, and semantic_v3" loading="lazy"></div>
+        <figcaption><strong>Fig 08 &mdash; PoseNet Tail Outliers.</strong> Heavy upper tails explain why <code>posenet_term</code> still accounts for <code>66.70%</code> of <code>semantic_v2_rdo</code>&rsquo;s reconstructed score despite <code>p50 = 0.00053</code>.</figcaption>
+      </figure>
+      <figure class="fig">
+        <div class="plate"><img src="./assets/fig09_pose_trajectory_and_polish.png" alt="Pose optimization trajectory and top-k outlier polishing effect" loading="lazy"></div>
+        <figcaption><strong>Fig 09 &mdash; Pose Optimization &amp; Polish.</strong> Top-128 polishing lowered <code>v2_rdo</code> MSE from <code>0.02362</code> to <code>0.02044</code> and cut <code>p99</code> nearly in half vs <code>v2</code> (<code>0.637 &rarr; 0.347</code>).</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- Section 10 (NEW: Interactive What-If Score Calculator) -->
+  <section class="sec" id="s10">
+    <span class="sec-num">Section 10 &middot; Interactive Counterfactual Model</span>
+    <h2>How Close Can This Architecture Get? &mdash; &ldquo;What If?&rdquo; Calculator</h2>
+    <p>Explore the exact algebraic ceiling of <code>semantic_v2_rdo</code> using the real 600-element per-pair PoseNet MSE distribution (sorted descending from <code>#523 = 2.653704</code> down to <code>0.00000317</code>, embedded in <code>#lab-data</code>). Adjust outlier suppression, extra correction bytes, map-coder efficiency, and SegNet distortion to see whether fixing this architecture alone can approach <code>#158</code> (<code>0.0883</code>) or <code>#160</code> (<code>0.0692</code>).</p>
+    <div class="panel" style="margin:14px 0 18px">
+      <div class="wi-grid">
+        <div>
+          <div class="wi-control">
+            <div class="wi-lbl">
+              <strong>1. Fixed worst PoseNet outliers (<code>k</code>)</strong>
+              <span class="wi-val" id="wi-k-val">0 pairs</span>
+            </div>
+            <input type="range" id="wi-k" min="0" max="600" step="1" value="0" aria-label="Fixed worst PoseNet outliers">
+            <div class="preset-row" id="wi-presets">
+              <button type="button" class="preset-btn active" data-k="0">0 (current)</button>
+              <button type="button" class="preset-btn" data-k="1">1 (#523)</button>
+              <button type="button" class="preset-btn" data-k="10">10</button>
+              <button type="button" class="preset-btn" data-k="50">50</button>
+              <button type="button" class="preset-btn" data-k="600">600 (perfect)</button>
+            </div>
+            <div class="wi-sub">Zeroes the <code>k</code> largest entries of the real 600-pair MSE array before taking <code>&radic;(10 &times; mean)</code>.</div>
+          </div>
+          <div class="wi-control">
+            <div class="wi-lbl">
+              <strong>2. Additional correction bytes</strong>
+              <span class="wi-val" id="wi-extra-val">0 B</span>
+            </div>
+            <input type="range" id="wi-extra" min="0" max="50000" step="100" value="0" aria-label="Additional correction bytes">
+            <div class="wi-sub">Models spending side-information bytes (e.g., warped residual patches or local pose anchors) to fix worst pairs.</div>
+          </div>
+          <div class="wi-control">
+            <div class="wi-lbl">
+              <strong>3. Map stream efficiency</strong>
+              <span class="wi-val" id="wi-map-val">100% (170,717 B)</span>
+            </div>
+            <input type="range" id="wi-map" min="40" max="100" step="1" value="100" aria-label="Map stream efficiency">
+            <div class="wi-sub">Scales the <code>170,717 B</code> map stream while holding non-map container bytes fixed at <code>22,694 B</code> (<code>193,411 &minus; 170,717</code>). Reference: <code>#160</code> maps = <code>83,186 B</code> (<code>~48.7%</code>).</div>
+          </div>
+          <div class="wi-control">
+            <div class="wi-lbl">
+              <strong>4. SegNet error scale</strong>
+              <span class="wi-val" id="wi-seg-val">100% (0.00096963)</span>
+            </div>
+            <input type="range" id="wi-seg" min="0" max="150" step="1" value="100" aria-label="SegNet error scale">
+            <div class="wi-sub">Scales <code>semantic_v2_rdo</code>&rsquo;s <code>0.00096963</code> SegNet distortion (e.g., wider renderer vs RDO distortion trade-off).</div>
+          </div>
+        </div>
+
+        <div class="wi-readout" aria-live="polite">
+          <div class="comp-meta">
+            <span class="comp-run-name" style="font-size:13.5px">Projected Reconstructed Score</span>
+            <button type="button" class="preset-btn" id="wi-reset">Reset</button>
+          </div>
+          <div class="score-row">
+            <span class="score-big ok-c" id="wi-score">0.67789</span>
+            <span class="score-delta" id="wi-delta">0.00000 vs current</span>
+          </div>
+          <div class="stack-track" id="wi-bar" aria-label="Projected score breakdown bar"></div>
+          <div class="term-legend" id="wi-terms"></div>
+          <div class="wi-kpi-row">
+            <div class="wi-mini">
+              <div class="wi-mini-k">Projected ZIP Bytes</div>
+              <div class="wi-mini-v rate-c" id="wi-bytes">193,411 B</div>
+            </div>
+            <div class="wi-mini">
+              <div class="wi-mini-k">Residual PoseNet MSE</div>
+              <div class="wi-mini-v pose-c" id="wi-mse">0.02044305</div>
+            </div>
+            <div class="wi-mini">
+              <div class="wi-mini-k">Gap vs PR #158 (0.0883)</div>
+              <div class="wi-mini-v" id="wi-gap158">7.68&times;</div>
+            </div>
+            <div class="wi-mini">
+              <div class="wi-mini-k">Gap vs PR #160 (0.0692)</div>
+              <div class="wi-mini-v" id="wi-gap160">9.80&times;</div>
+            </div>
+          </div>
+          <p class="comp-note" id="wi-verdict" style="margin-top:10px"></p>
+        </div>
+      </div>
+    </div>
+
+    <h3>Exact Counterfactual Reference Table (Baseline Bytes &amp; SegNet Held Fixed)</h3>
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Zeroed Worst Pairs (<code>k</code>)</th>
+            <th class="r">Remaining Pose MSE</th>
+            <th class="r seg-c">SegNet Term</th>
+            <th class="r pose-c">PoseNet Term</th>
+            <th class="r rate-c">Rate Term</th>
+            <th class="r">Projected Score</th>
+            <th class="r">&Delta; vs Current</th>
+          </tr>
+        </thead>
+        <tbody id="cf-tbody"></tbody>
+      </table>
+      <div class="tbl-note">Computed directly from the real 600-element <code>pose_mse_v2_rdo</code> array. Even with <strong>perfect zero PoseNet error</strong> (<code>k = 600</code>), <code>semantic_v2_rdo</code> bottoms out at <strong><code>0.22575</code></strong> &mdash; still <code>2.56&times;</code> above <code>#158</code> and <code>3.26&times;</code> above <code>#160</code> because map rate (<code>0.11367</code>) + renderer SegNet error (<code>0.09696</code>) alone exceed the leaderboard frontier.</div>
+    </div>
+  </section>
+
+  <!-- Section 11 -->
+  <section class="sec" id="s11">
+    <span class="sec-num">Section 11</span>
+    <h2>Dead-Lanes Graveyard &amp; Slurm Ledger (<code>3758</code>&ndash;<code>3767</code> + <code>3770</code>)</h2>
+    <p>Equally useful to the winning run are the eight rejected lanes and the full <code>sacct</code> ledger: <code>10</code> core campaign jobs (<code>3758</code>&ndash;<code>3767</code>, <code>12,334 s</code>) plus <code>1</code> follow-up frozen-pose ablation (<code>3770</code>, <code>64 s</code>; combined <code>12,398 s</code> on node <code>gpu-a240</code>).</p>
+
+    <h3>Dead-Lanes Graveyard (8 Tombstones)</h3>
+    <div class="filter-bar" id="grave-filters" role="group" aria-label="Filter dead lanes">
+      <button class="fbtn active" data-cat="All">All</button>
+      <button class="fbtn" data-cat="Maps">Maps</button>
+      <button class="fbtn" data-cat="Renderer">Renderer</button>
+      <button class="fbtn" data-cat="Pose">Pose</button>
+      <button class="fbtn" data-cat="HEVC/Compute">HEVC/Compute</button>
+      <span class="fcount" id="grave-count">8 / 8 shown</span>
+    </div>
+    <div class="grave-grid" id="grave-grid"></div>
+
+    <h3>Slurm Campaign &amp; Follow-Up Ledger (<code>3758</code>&ndash;<code>3767</code> + <code>3770</code>)</h3>
+    <div class="filter-bar" id="slurm-filters" role="group" aria-label="Filter Slurm jobs">
+      <button class="fbtn active" data-state="All">All</button>
+      <button class="fbtn" data-state="COMPLETED">COMPLETED</button>
+      <button class="fbtn" data-state="TIMEOUT">TIMEOUT</button>
+      <button class="fbtn" data-state="FAILED">FAILED</button>
+      <span class="fcount" id="slurm-count">11 / 11 jobs &middot; 12,334 s campaign + 64 s follow-up</span>
+    </div>
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>JobID</th>
+            <th>Name</th>
+            <th>GPU / MIG Slice</th>
+            <th>CPU / Mem</th>
+            <th>Start UTC</th>
+            <th class="r">Elapsed (s)</th>
+            <th>State (Exit)</th>
+            <th>Outcome</th>
+          </tr>
+        </thead>
+        <tbody id="slurm-tbody"></tbody>
+      </table>
+      <div class="tbl-note">Core campaign (<code>3758</code>&ndash;<code>3767</code>): <strong><code>12,334 s</code></strong> (<code>results/semantic_campaign_slurm_ledger.json</code>, partition <code>gpu</code>, account <code>lab</code>, node <code>gpu-a240</code>). Follow-up ablation (<code>3770</code>, highlighted blue left border): <strong><code>64 s</code></strong> (<code>results/semantic_v2_rdo_frozen_pose_eval.json</code>). Earlier HEVC/setup Jobs <code>3744</code>&ndash;<code>3755</code> are logged in <code>docs/runs.md</code>.</div>
+    </div>
+
+    <figure class="fig">
+      <div class="plate"><img src="./assets/fig10_dead_lanes_and_slurm_timeline.png" alt="Timeline of Slurm campaign Jobs 3758 through 3767 and outcome summary" loading="lazy"></div>
+      <figcaption><strong>Fig 10 &mdash; Campaign Timeline &amp; Dead Lanes.</strong> Wall-clock execution of core campaign Jobs <code>3758</code>&ndash;<code>3767</code> across full A100 and MIG slices (<code>a100_3g.20gb</code>, <code>a100_2g.10gb</code>), totaling <code>12,334 s</code> (excluding follow-up Job <code>3770</code>, <code>64 s</code>).</figcaption>
+    </figure>
+  </section>
+
+  <!-- Section 12 -->
+  <section class="sec" id="s12">
+    <span class="sec-num">Section 12</span>
+    <h2>Clean-Inflate Verification, Reproducibility &amp; Open Gap</h2>
+    <p>Slurm Job <code>3767</code> (<code>a100_2g.10gb</code>, <code>gpu-a240</code>, <code>58 s</code> elapsed) verified <code>semantic_v2_rdo</code> inside a fresh staging directory containing only decoder source files (<code>no_forbidden_dirs: true</code>, <code>no_precompiled_so_at_stage: true</code>). It compiled <code>codec/libmap_coder.so</code> during <code>inflate.sh</code> and produced exact <code>3,662,409,600</code> RGB bytes in <code>36.17 s</code> (<code>38.9152 s</code> wall).</p>
+    <p><strong>CPU/GPU parity scope:</strong> <code>libmap_coder.so</code> executes pure C99 <em>CPU</em> instructions in both GPU-enabled and CPU-only runs. The parity check confirms that decoded maps match the standalone CPU decode (<code>CUDA_VISIBLE_DEVICES=""</code>, <code>12.68 s</code>, <code>cpu_maps_array_equal_ref: true</code>) and that <code>raw_sha256</code> matches across <code>a100_3g.20gb</code> and <code>a100_2g.10gb</code>.</p>
+
+    <h3>Job <code>3767</code> Verification Manifest</h3>
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr><th>Artifact</th><th>SHA-256 Digest</th><th class="r">Status</th></tr>
+        </thead>
+        <tbody id="manifest-tbody"></tbody>
+      </table>
+    </div>
+
+    <h3>Copy-Ready Reproduction Commands</h3>
+    <div class="warn-box">
+      <strong>Script Warning:</strong> Archived scripts under <code>comma-lab/slurm/*.sh</code> contain environment-specific absolute paths and call <code>rm -rf "$OUT"</code> before writing. Inspect and adjust paths before submitting, and chain dependent Slurm stages explicitly with <code>--dependency=afterok:$JOBID</code>.
+    </div>
+    <div class="cmd-wrap">
+      <button class="copy-btn" data-copy="cmd1">Copy</button>
+      <pre id="cmd1">cd comma-lab/submissions/semantic_v1
+python3 -m unittest discover -s tests
+cd ../..
+python3 tools/audit.py</pre>
+    </div>
+    <div class="cmd-wrap">
+      <button class="copy-btn" data-copy="cmd2">Copy</button>
+      <pre id="cmd2"># Portable isolated decoder-only evaluation (set REPO and ARCHIVE to your checkout)
+python3 submissions/semantic_v1/tools/eval_submission.py   --repo "$REPO"   --archive "$ARCHIVE"   --out-dir ./runs/manual_eval   --stage-dir ./tmp/eval_stage   --name semantic_v2_rdo   --device cuda
+
+# Example Slurm chaining for dependent stages
+JOBID=$(sbatch --parsable slurm/stage_rdo.sh)
+sbatch --dependency=afterok:$JOBID slurm/stage_pose_and_eval.sh</pre>
+    </div>
+
+    <div class="cols">
+      <div class="card">
+        <h4>Honest Gap vs. <code>#158</code> &amp; <code>#160</code></h4>
+        <p><code>semantic_v2_rdo</code> (<code>0.67789</code>, <code>193,411 B</code>) sits <strong><code>7.68&times;</code></strong> higher than <code>#158</code> (<code>0.0883</code>, <code>113,426 B</code>, <code>+79,985 B</code>) and <strong><code>9.80&times;</code></strong> higher than open PR <code>#160</code> (<code>0.0692</code>, <code>96,386 B</code>, <code>+97,025 B</code>). Two levers dominate the gap: a learned spatial/temporal map coder (<code>170,717 B</code> vs <code>#160</code>&rsquo;s <code>83,186 B</code>) and PoseNet outlier suppression (<code>66.70%</code> of score).</p>
+      </div>
+      <div class="card">
+        <h4>Before Any Official Submission</h4>
+        <p>Do <strong>not</strong> submit this lab output as-is. Official entry requires human authorship/ownership review (<code>docs/rules.md</code>), independent T4 GPU timing certification, and multi-clip generalization beyond <code>0.mkv</code>.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 13 (NEW: Lessons Carried Into the Next Codec) -->
+  <section class="sec" id="s13">
+    <span class="sec-num">Section 13 &middot; Engineering Retrospective</span>
+    <h2>Lessons Carried Into the Next Codec</h2>
+    <p>What survived contact with exact integer coders, heavy-tailed objectives, and Slurm budgets informs the design rules for the next iteration:</p>
+    <div class="cols-3">
+      <div class="card accent-seg">
+        <h4>1. Verify Against the Real Coder</h4>
+        <p>Entropy proxies lied twice: <code>E05</code> predicted <code>bottom_up</code> would save <code>5,499 B</code>, yet <code>map_coder.c</code> lost <code>+231 B</code>. <code>E02</code> estimated <code>88.20%</code> boundary bits vs <code>87.54%</code> actual. Always gate decisions on the exact C99 integer coder.</p>
+      </div>
+      <div class="card accent-pose">
+        <h4>2. One Knob Per Ablation</h4>
+        <p><code>semantic_v3</code> changed eight pose knobs at once, preventing causal attribution of its <code>8.70&times;</code> regression. By contrast, Job <code>3770</code> (<code>semantic_v2_rdo_frozen_pose</code>) isolated a single swap in <code>64 s</code> and exposed the hidden <code>80.9%</code> pose co-adaptation share.</p>
+      </div>
+      <div class="card accent-rate">
+        <h4>3. Respect <code>&radic;MSE</code> Heavy Tails</h4>
+        <p>With median PoseNet MSE at <code>0.00053</code>, pair <code>#523</code> alone (<code>2.653704</code>) carries <code>21.6%</code> of total MSE and <code>0.05189</code> score penalty. Future pose budgets should allocate variable bits per pair instead of uniform 12-bit codes.</p>
+      </div>
+      <div class="card accent-ok">
+        <h4>4. Automatic Rollback Gates</h4>
+        <p>Two automated guards saved real score: RDO phase-2 rejected harmful lossy edits in both passes, and Job <code>3765</code> reverted Stage-3 fine-tuning (<code>114,382 &rarr; 121,506</code> errors). Every future post-processing stage should ship with a strict revert check.</p>
+      </div>
+      <div class="card accent-seg">
+        <h4>5. Next Lever: Map Entropy</h4>
+        <p>Even zero PoseNet error leaves <code>0.22575</code> score floor (<code>0.11367</code> from maps + <code>0.09696</code> from SegNet). Cutting the <code>170,717 B</code> map stream toward <code>83 KB</code> (e.g., learned context or temporal warp coding) is mandatory to break <code>0.15</code>.</p>
+      </div>
+      <div class="card accent-pose">
+        <h4>6. Co-Adapt Downstream Stages</h4>
+        <p>Upstream RDO map edits altered odd frames enough to degrade a frozen pose carrier by <code>+0.04021</code> PoseNet score. Pipeline stages should either optimize jointly or schedule mandatory downstream retraining after map edits.</p>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div>
+      <strong>Credits &amp; AI Disclosure.</strong> Built as an AI-assisted compression lab under <code>comma-lab/</code>. Challenge metric, baseline decoder, and public video belong to <a href="https://github.com/commaai/comma_video_compression_challenge">commaai/comma_video_compression_challenge</a> (pinned commit <code>2c1e5b2cc22e94802a75e233250007b3477af8f3</code>). External refs: <a href="https://github.com/commaai/comma_video_compression_challenge/pull/158">PR #158</a>, <a href="https://github.com/commaai/comma_video_compression_challenge/pull/160">PR #160</a>, <a href="https://comma.ai/leaderboard">leaderboard</a>.
+    </div>
+    <div>
+      <strong>Primary Data Sources.</strong> Embedded JSON verified directly from <code>comma-lab/results/*.json</code> and <code>comma-lab/writeup/data/plot_cache.json</code> (zero external CDNs, fonts, or scripts). Offline-ready via <code>file://</code> and GitHub Pages.
+    </div>
+  </footer>
+</main>
+
+<div class="lb" id="lightbox" role="dialog" aria-modal="true" aria-label="Figure zoom viewer">
+  <button class="lb-close" id="lb-close" type="button">Close (Esc)</button>
+  <div class="lb-card"><img id="lb-img" alt=""></div>
+  <div class="lb-cap" id="lb-cap"></div>
+</div>
+
+<script id="lab-data" type="application/json">{"original_bytes":37545489,"winner_id":"v2_rdo","base_maps_bytes":170717,"base_overhead_bytes":22694,"base_seg_dist":0.00096963,"ext_refs":{"pr158":0.0883,"pr160":0.0692},"runs":[{"id":"gop1","pill":"GOP 1","name":"baseline_fast (GOP 1)","kind":"local","source":"results/gop1_cpu.json","device":"cpu","bytes":2248688,"seg_dist":0.00947028,"pose_dist":0.39854303,"seg_term":0.947028,"pose_term":1.99635425,"rate_term":1.49730904,"score":4.44069,"printed":"4.44","encode_s":6.72,"inflate_s":null,"eval_s":232.28,"sections":null,"note":"Upstream CPU baseline_fast (1,200 I-frames, 2,248,688 B). Reconstructed from rounded 8-decimal distortions: 0.94703 + 1.99635 + 1.49731 = 4.44069. CPU encode 6.72 s / eval 232.28 s."},{"id":"gop16","pill":"GOP 16","name":"gop16 (HEVC control)","kind":"local","source":"results/gop16.json","device":"a100","bytes":737999,"seg_dist":0.01050737,"pose_dist":0.46976197,"seg_term":1.050737,"pose_term":2.16739929,"rate_term":0.49140324,"score":3.70954,"printed":"3.71","encode_s":null,"inflate_s":null,"eval_s":48.46,"sections":null,"note":"522x392 Lanczos, ultrafast CRF 30, GOP 16, no B frames (75 I, 1,125 P). SegNet term is 1.05074 (0.01050737 x 100); encode time was not logged separately."},{"id":"crf28","pill":"CRF 28","name":"grid28 (HEVC CRF 28)","kind":"local","source":"results/grid28.json","device":"a100","bytes":821703,"seg_dist":0.00679581,"pose_dist":0.46410623,"seg_term":0.679581,"pose_term":2.15431249,"rate_term":0.5471383,"score":3.38103,"printed":"3.38","encode_s":25.75,"inflate_s":null,"eval_s":53.19,"sections":null,"note":"512x384 Lanczos, slow x265, GOP 120, up to 3 B frames (10 I, 320 P, 870 B). Encode 25.75 s; evaluation 53.19 s (HEVC uses baseline_fast decoding inside eval)."},{"id":"crf30","pill":"CRF 30","name":"grid30 (HEVC CRF 30)","kind":"local","source":"results/grid30.json","device":"a100","bytes":603389,"seg_dist":0.00830288,"pose_dist":0.43376699,"seg_term":0.830288,"pose_term":2.08270735,"rate_term":0.40177197,"score":3.31477,"printed":"3.31","encode_s":21.65,"inflate_s":null,"eval_s":49.6,"sections":null,"note":"512x384 Lanczos, slow x265, GOP 120, CRF 30. Smallest local HEVC control (603,389 B). Encode 21.65 s; evaluation 49.60 s."},{"id":"crf26","pill":"CRF 26","name":"grid (HEVC CRF 26)","kind":"local","source":"results/grid.json","device":"a100","bytes":1228672,"seg_dist":0.00548628,"pose_dist":0.36087921,"seg_term":0.548628,"pose_term":1.89968211,"rate_term":0.81812225,"score":3.26643,"printed":"3.27","encode_s":26.02,"inflate_s":null,"eval_s":50.8,"sections":null,"note":"Best local HEVC control (512x384 slow x265, GOP 120). Verified by clean CPU replay (results/replay.json). Encode 26.02 s; evaluation 50.80 s."},{"id":"v1","pill":"v1","name":"semantic_v1","kind":"local","source":"Job 3760","device":"a100","bytes":195569,"seg_dist":0.00107103,"pose_dist":0.04320513,"seg_term":0.107103,"pose_term":0.65730609,"rate_term":0.13022137,"score":0.89463,"printed":"0.89","encode_s":null,"inflate_s":30.42,"eval_s":52.72,"sections":{"maps":171813,"even_weights":7464,"pose_codes":10432,"renderer":5817,"framing":112,"zip_delta":-69},"note":"Initial end-to-end semantic codec: top_down integer map coder + w32 renderer + h24/8-bit pose carrier (7,779 params)."},{"id":"v2","pill":"v2","name":"semantic_v2","kind":"local","source":"Job 3764","device":"a100","bytes":194642,"seg_dist":0.00107103,"pose_dist":0.02485931,"seg_term":0.107103,"pose_term":0.49859112,"rate_term":0.12960412,"score":0.7353,"printed":"0.74","encode_s":null,"inflate_s":30.2,"eval_s":52.34,"sections":{"maps":171813,"even_weights":10692,"pose_codes":6348,"renderer":5817,"framing":112,"zip_delta":-140},"note":"Upgraded pose carrier (hidden=32, code_dim=8, code_proj=true, 12-bit codes, top-128 polish) on raw DALI maps. Cut PoseNet MSE by 42.5% vs v1."},{"id":"v2_rdo_fp","pill":"v2_rdo_fp","name":"semantic_v2_rdo_frozen_pose","kind":"local","source":"Job 3770","device":"a100_3g.20gb","bytes":193543,"seg_dist":0.00096963,"pose_dist":0.02903116,"seg_term":0.096963,"pose_term":0.53880572,"rate_term":0.12887234,"score":0.76464,"printed":"0.76","encode_s":null,"inflate_s":33.06,"eval_s":58.19,"sections":{"maps":170717,"even_weights":10692,"pose_codes":6348,"renderer":5817,"framing":112,"zip_delta":-143},"note":"Controlled ablation isolating RDO maps without pose retraining: swaps v2's frozen pose carrier onto RDO maps. PoseNet regressed +0.04021 vs v2; retraining recovered -0.08667 in v2_rdo."},{"id":"v2_rdo","pill":"v2_rdo","name":"semantic_v2_rdo","kind":"local","winner":true,"source":"Job 3765 / 3767","device":"a100_3g.20gb","bytes":193411,"seg_dist":0.00096963,"pose_dist":0.02044306,"seg_term":0.096963,"pose_term":0.45214002,"rate_term":0.12878445,"score":0.67789,"printed":"0.68","encode_s":null,"inflate_s":32.48,"eval_s":59.23,"sections":{"maps":170717,"even_weights":10580,"pose_codes":6328,"renderer":5817,"framing":112,"zip_delta":-143},"note":"Best local run: 2-pass exact-coder RDO maps (-1,096 B, -11,965 in-loop errors, lossy=0) + original w32 (guard kept) + pose carrier retrained on RDO maps. Verified in Job 3767 (a100_2g.10gb)."},{"id":"v3","pill":"v3","name":"semantic_v3","kind":"local","source":"Job 3766","device":"a100","bytes":201862,"seg_dist":0.00096963,"pose_dist":0.17784929,"seg_term":0.096963,"pose_term":1.33360148,"rate_term":0.13441162,"score":1.56498,"printed":"1.56","encode_s":null,"inflate_s":30.77,"eval_s":53.15,"sections":{"maps":170717,"even_weights":11654,"pose_codes":13652,"renderer":5817,"framing":112,"zip_delta":-90},"note":"Coupled multi-knob regression (code_proj=False, code_dim=18, stage1_steps=1000, stage1_joint_steps=800, stage2_iters=200, scale_mult=3.0, polish2) — NOT code_proj in isolation. Rejected: PoseNet MSE 8.70x worse vs v2_rdo."},{"id":"ext158","pill":"#158","name":"PR #158 (Leaderboard)","kind":"external","source":"External, unreproduced","device":"unreproduced","bytes":113426,"seg_dist":null,"pose_dist":null,"seg_term":null,"pose_term":null,"rate_term":0.07552572,"score":0.0883,"printed":"0.0883","encode_s":null,"inflate_s":null,"eval_s":null,"sections":null,"note":"External leaderboard entry (listed 0.088 on comma.ai/leaderboard, PR reports 0.0883). ZIP size checked as data only; score not reproduced locally."},{"id":"ext160","pill":"#160","name":"PR #160 (Open PR)","kind":"external","source":"Author-reported","device":"unreproduced","bytes":96386,"seg_dist":null,"pose_dist":null,"seg_term":null,"pose_term":null,"rate_term":0.06417948,"score":0.0692,"printed":"0.0692","encode_s":null,"inflate_s":null,"eval_s":null,"sections":{"maps":83186,"even_weights":0,"pose_codes":3774,"renderer":9322,"framing":4,"zip_delta":100},"note":"Open PR, author-reported score (not reproduced). ZIP checked as data only (SHA-256 5ccef9a0...aeb43): 83,186 B maps + 9,322 B renderer + 3,774 B pose + 4 B len + 100 B ZIP overhead."}],"waterfall":[{"step":"GOP 1 → GOP 16","d_seg":0.10371,"d_pose":0.17105,"d_rate":-1.00591,"d_tot":-0.73115,"cls":"ok","note":"HEVC temporal prediction replaces 1,200 I-frames."},{"step":"GOP 16 → CRF 26","d_seg":-0.50211,"d_pose":-0.26772,"d_rate":0.32672,"d_tot":-0.44311,"cls":"ok","note":"Slow x265, GOP 120, up to 3 B-frames."},{"step":"CRF 26 → semantic_v1","d_seg":-0.44153,"d_pose":-1.24238,"d_rate":-0.6879,"d_tot":-2.3718,"cls":"ok","note":"Architecture shift: pure-integer maps + renderer + pose carrier."},{"step":"v1 → v2","d_seg":0.0,"d_pose":-0.15872,"d_rate":-0.00062,"d_tot":-0.15933,"cls":"ok","note":"Pose carrier upgrade (h32, code_dim=8, 12-bit, polish)."},{"step":"v2 → v2_rdo_frozen_pose","d_seg":-0.01014,"d_pose":0.04021,"d_rate":-0.00073,"d_tot":0.02934,"cls":"bad","note":"Swapping RDO maps under frozen v2 pose hurts PoseNet."},{"step":"v2_rdo_frozen_pose → v2_rdo","d_seg":0.0,"d_pose":-0.08667,"d_rate":-9e-05,"d_tot":-0.08675,"cls":"ok","note":"Retraining pose carrier on RDO maps unlocks full gain."},{"step":"v2 → v2_rdo (net)","d_seg":-0.01014,"d_pose":-0.04645,"d_rate":-0.00082,"d_tot":-0.05741,"cls":"win","note":"PoseNet = 80.9%, SegNet = 17.7%, Rate = 1.4% of net drop."},{"step":"v2_rdo → v3 (rejected)","d_seg":0.0,"d_pose":0.88146,"d_rate":0.00563,"d_tot":0.88709,"cls":"bad","note":"Coupled multi-knob change exploded tail PoseNet MSE."}],"counterfactuals":[{"k":0,"label":"0 (current v2_rdo)","mse":0.02044305,"seg":0.096963,"pose":0.45214,"rate":0.128784,"score":0.67789},{"k":1,"label":"1 (fix pair #523)","mse":0.01602022,"seg":0.096963,"pose":0.400253,"rate":0.128784,"score":0.626},{"k":10,"label":"10 worst pairs","mse":0.00892255,"seg":0.096963,"pose":0.298706,"rate":0.128784,"score":0.52445},{"k":50,"label":"50 worst pairs","mse":0.00117638,"seg":0.096963,"pose":0.108461,"rate":0.128784,"score":0.33421},{"k":600,"label":"600 (perfect pose)","mse":0.0,"seg":0.096963,"pose":0.0,"rate":0.128784,"score":0.22575}],"pose_mse_v2_rdo":[2.6537,1.1983,0.51316,0.50844,0.36708,0.35821,0.3473,0.34258,0.33621,0.28732,0.27016,0.2692,0.26823,0.26314,0.24279,0.24131,0.23655,0.21335,0.21072,0.20877,0.17802,0.17705,0.15085,0.14629,0.12679,0.12477,0.12145,0.094505,0.093835,0.093288,0.080445,0.077005,0.072627,0.066632,0.058483,0.05122,0.04982,0.04853,0.044828,0.040528,0.038798,0.037933,0.037537,0.034527,0.034179,0.03388,0.029495,0.02787,0.026984,0.025313,0.024357,0.021912,0.021571,0.021385,0.020946,0.019842,0.019775,0.019599,0.019557,0.01727,0.016848,0.016423,0.014742,0.014682,0.013769,0.010453,0.0095146,0.0092776,0.0092041,0.0068512,0.0066981,0.0064124,0.0064097,0.0061118,0.0044112,0.0036935,0.0034652,0.0031611,0.0029372,0.0027943,0.0027703,0.0026891,0.0025768,0.0025706,0.0025336,0.0024957,0.0024278,0.0024051,0.0023636,0.0023188,0.0023056,0.0022708,0.0022048,0.0021964,0.002183,0.002156,0.0020834,0.0020654,0.0020601,0.0020393,0.0020229,0.0020142,0.0019661,0.0019623,0.001938,0.0019283,0.0018852,0.0018846,0.0018294,0.0017432,0.0017389,0.0017382,0.001716,0.0017128,0.0016985,0.0016956,0.0016926,0.0016902,0.0016897,0.0016495,0.0016386,0.001638,0.0016329,0.0016068,0.0015967,0.0015835,0.0015768,0.0015421,0.0015419,0.0015366,0.0015222,0.0015167,0.0015148,0.0015042,0.0015003,0.0014993,0.0014963,0.0014818,0.0014691,0.0014687,0.0014683,0.0014641,0.001459,0.0014379,0.0014356,0.001421,0.0014165,0.0014065,0.0013939,0.0013878,0.0013856,0.001381,0.001324,0.0013139,0.0013122,0.0013116,0.0013088,0.0013072,0.0012984,0.0012945,0.0012859,0.0012757,0.0012701,0.0012681,0.0012678,0.0012571,0.0012525,0.0012373,0.0012141,0.0012115,0.0012075,0.0012017,0.0011969,0.0011923,0.001192,0.0011887,0.0011819,0.0011673,0.0011645,0.0011572,0.0011518,0.001147,0.0011408,0.0011386,0.0011286,0.0011234,0.0011149,0.0010972,0.0010938,0.0010887,0.0010729,0.001071,0.0010691,0.0010619,0.0010556,0.0010472,0.0010431,0.001031,0.0010296,0.0010259,0.0010218,0.00099921,0.00099111,0.00098627,0.00098572,0.00098548,0.00098111,0.00097658,0.00097212,0.00096987,0.00094416,0.00093994,0.000938,0.00093416,0.00092519,0.00091012,0.00090948,0.00090671,0.000902,0.00090176,0.0008947,0.00088435,0.00088429,0.00088252,0.00088057,0.00087147,0.00087137,0.00087074,0.00086519,0.00086186,0.00086174,0.00083987,0.00083893,0.00083193,0.00081784,0.00080393,0.00080153,0.00079626,0.00078922,0.00077914,0.00077091,0.00076667,0.00076023,0.00075818,0.00075197,0.00074731,0.00074605,0.00074598,0.0007395,0.00073228,0.00071818,0.00070926,0.00070447,0.00070281,0.00069945,0.00069839,0.00069818,0.00068775,0.00068706,0.00068689,0.00068501,0.00067929,0.00067666,0.00066649,0.00066307,0.00066285,0.00065888,0.00065835,0.00065458,0.00065442,0.00065398,0.00065033,0.00064863,0.00064083,0.00063786,0.00063763,0.00063673,0.00063418,0.0006333,0.00063306,0.00063032,0.00062229,0.00061982,0.00061756,0.00061545,0.00060891,0.00060779,0.00060155,0.00059316,0.00057533,0.00057053,0.00056822,0.00056547,0.00055783,0.00055761,0.00055611,0.0005552,0.00054864,0.00053806,0.00053017,0.00052969,0.00052664,0.0005261,0.00052342,0.00051088,0.00050899,0.00050715,0.0005052,0.00049984,0.00049843,0.00049413,0.00049175,0.00049038,0.00048387,0.00047704,0.00047105,0.0004701,0.00046941,0.00046619,0.0004558,0.0004543,0.0004539,0.00044342,0.00044019,0.00043895,0.00043884,0.00043757,0.0004363,0.00043622,0.00043484,0.00043088,0.0004294,0.00042705,0.00042641,0.00042564,0.00042426,0.00041874,0.00041764,0.00041719,0.00041457,0.00040825,0.00040671,0.0004067,0.00040206,0.00039974,0.00039359,0.00039131,0.00039064,0.00038602,0.00038582,0.00038312,0.00037826,0.0003769,0.00037598,0.00037374,0.00037371,0.0003732,0.00037248,0.00037153,0.00037095,0.00036825,0.00036763,0.00036688,0.00036371,0.00036093,0.00035816,0.00035662,0.00035102,0.00035039,0.00034898,0.00034823,0.00034512,0.00033907,0.00033638,0.0003336,0.00032894,0.00032874,0.00032785,0.00032726,0.00032357,0.00032001,0.00031704,0.00031305,0.00031253,0.00031036,0.0003098,0.00030677,0.00030495,0.00030488,0.00030047,0.00029944,0.0002981,0.00029507,0.0002948,0.00029379,0.00028604,0.00028597,0.00028504,0.00028462,0.00028185,0.00027852,0.00027628,0.00027569,0.00027537,0.00027503,0.00027165,0.00027064,0.00027043,0.00027033,0.00026923,0.00026822,0.00026793,0.00026724,0.00026609,0.00026562,0.00026557,0.00026327,0.00026302,0.00026284,0.00026236,0.00026157,0.00026063,0.00025938,0.00025902,0.00025749,0.00025609,0.00025565,0.00025478,0.00025426,0.00025147,0.00024958,0.00024926,0.00024571,0.00024235,0.0002385,0.00023784,0.00023713,0.00023465,0.00023433,0.00023051,0.00023001,0.00022894,0.00022764,0.00022643,0.00022625,0.00022604,0.00022548,0.00022402,0.00022377,0.00022319,0.00022248,0.0002194,0.00021863,0.0002184,0.00021802,0.0002173,0.00021353,0.00021175,0.00020987,0.00020892,0.00020829,0.00020617,0.00020108,0.00019727,0.00019505,0.00019457,0.00019191,0.00019065,0.00018934,0.00018913,0.00018756,0.00018335,0.00018251,0.00018092,0.00018089,0.00017845,0.00017825,0.00017424,0.00017091,0.00017009,0.00016797,0.00016788,0.00016567,0.00016566,0.00016537,0.00016407,0.00016386,0.00016229,0.0001619,0.00016006,0.00015891,0.00015852,0.00015797,0.00015794,0.00015726,0.00015699,0.0001567,0.00015513,0.00015434,0.00015244,0.00015104,0.00014876,0.00014625,0.00014613,0.0001447,0.00014051,0.00013898,0.00013889,0.00013716,0.00013569,0.00013437,0.00013326,0.00012738,0.00012719,0.00012621,0.0001262,0.00012596,0.00012538,0.00012525,0.00012345,0.0001225,0.00012207,0.00012194,0.00012133,0.0001204,0.00011384,0.00011377,0.00011162,0.00011019,0.00010823,0.00010692,0.00010664,0.00010611,0.00010493,0.00010306,0.00010267,0.00010242,0.00010144,0.00010114,0.00010106,0.00010103,0.000101,9.959e-05,9.532e-05,9.328e-05,9.29e-05,9.287e-05,9.076e-05,9.008e-05,8.986e-05,8.766e-05,8.746e-05,8.259e-05,8.209e-05,7.925e-05,7.883e-05,7.385e-05,7.013e-05,6.923e-05,6.488e-05,6.437e-05,6.316e-05,6.129e-05,6.11e-05,6.079e-05,6.072e-05,5.882e-05,5.769e-05,5.762e-05,5.745e-05,5.583e-05,5.41e-05,5.381e-05,5.322e-05,4.992e-05,4.868e-05,4.771e-05,4.759e-05,4.579e-05,4.496e-05,4.475e-05,4.353e-05,3.416e-05,3.013e-05,2.984e-05,2.476e-05,2.431e-05,2.274e-05,2.233e-05,2.19e-05,2.114e-05,1.738e-05,1.616e-05,1.574e-05,1.573e-05,9.03e-06,8.86e-06,7.38e-06,7.35e-06,3.17e-06],"graveyard":[{"cat":"Maps","title":"E03 Simultaneous Boundary Flip","metric":"XZ -88,076 B · SegNet 853.45 → 1,476.50 err/map","detail":"Flipped 640,495 ABA/ABBA boundary flicker pixels simultaneously. Whole-map acceptance kept only 2/600 maps (-256 B XZ, 853.26 err/map), missing the 3,000 B gate."},{"cat":"Maps","title":"E04 Half-Res Anchor + int8 MLP","metric":"237,219 B label ZIP · 687.44 err/map","detail":"192x256 XZ base (232,824 B) + 4,263 B quantized MLP (135-24-24-15). Beat nearest-neighbor (1,211.57) but failed both 60 px and 75,000 B gates before RGB or pose."},{"cat":"Maps","title":"E05 Bottom-Up Scan Direction","metric":"Proxy -5,499 B → Actual +231 B worse","detail":"Ideal block-updated log-loss favored bottom_up (3,099.96 vs 3,173.28 bits/map). The implemented pure-integer C99 coder (Job 3758) reversed this: top_down 171,813 B beat bottom_up 172,044 B."},{"cat":"Maps","title":"RDO Phase-2 Lossy Edits","metric":"P1: +52 err / -4 B · P2: +83 err / -13 B","detail":"After zero-distortion RDO edits finished in Job 3763, both passes tested phase-2 lossy flips. Both increased partial score (+4.14e-5 and +6.17e-5) and were rejected automatically."},{"cat":"Renderer","title":"Stage-3 Margin Fine-Tune (Job 3765)","metric":"114,382 → 121,506 err · same 5,817 B","detail":"Fine-tuning w32 on RDO-edited maps targeting raw DALI labels regressed partial score from 0.10084 to 0.10688. The rollback guard reverted to the original w32 checkpoint."},{"cat":"Renderer","title":"w48 Wider Renderer (Jobs 3759/3761)","metric":"TIMEOUT 30m (800/2000) & 45m (1800/2000)","detail":"width=48 dilations [1,2,4] hit Slurm time limits twice before QAT (reaching err=0.00088 at step 1800 in Job 3761 on a100_3g.20gb). w32 remained the shipping renderer."},{"cat":"Pose","title":"E06 Tile Blend & semantic_v3","metric":"E06 MSE 7.301 · v3 MSE 0.17785 (1.56498)","detail":"Six-tile blend on 32 pairs extrapolated +8.542 score. Later, v3 (Job 3766) changed 8 coupled knobs at once (code_proj=False, code_dim=18, stage1_steps=1000, stage1_joint_steps=800, stage2_iters=200, scale_mult=3.0, polish_iters=300, polish2), exploding p99 to 3.360. Job 3762 also failed on a negative NumPy stride."},{"cat":"HEVC/Compute","title":"x265 CRF Floor & T4 Gap","metric":"CRF 26 floor 3.26643 (1,228,672 B) · No T4","detail":"Slow x265 GOP 120 spends bits on textures SegNet/PoseNet ignore, plateauing 4.82x worse score ratio than semantic_v2_rdo. Official T4 runner timing remains untested."}],"slurm":[{"id":"3758","name":"sem-mapbench","gpu":"a100_3g.20gb","res":"4c / 16G","start":"12-20 04:54:28","elapsed":"00:01:04","sec":64,"state":"COMPLETED","exit":"0:0","group":"campaign","out":"top_down 171,813 B vs bottom_up 172,044 B (+231 B)."},{"id":"3759","name":"sem-render","gpu":"a100","res":"6c / 24G","start":"12-20 04:28:55","elapsed":"00:30:12","sec":1812,"state":"TIMEOUT","exit":"0:0","group":"campaign","out":"w32 finished (5,817 B, 126,346 err); timed out at w48 step 800/2000."},{"id":"3760","name":"sem-pose-eval","gpu":"a100","res":"6c / 24G","start":"12-20 04:59:47","elapsed":"00:22:55","sec":1375,"state":"COMPLETED","exit":"0:0","group":"campaign","out":"semantic_v1: 195,569 B, reconstructed score 0.89463."},{"id":"3761","name":"sem-rend-w48","gpu":"a100_3g.20gb","res":"6c / 20G","start":"12-20 04:59:47","elapsed":"00:45:20","sec":2720,"state":"TIMEOUT","exit":"0:0","group":"campaign","out":"w48 reached step 1800/2000 (err=0.00088) at 45m limit."},{"id":"3762","name":"sem-pose-v2","gpu":"a100","res":"6c / 24G","start":"12-20 06:07:08","elapsed":"00:13:54","sec":834,"state":"FAILED","exit":"1:0","group":"campaign","out":"Negative NumPy stride passed to torch.tensor (line 386)."},{"id":"3763","name":"sem-rdo-maps","gpu":"a100_3g.20gb","res":"4c / 16G","start":"12-20 06:07:28","elapsed":"00:14:36","sec":876,"state":"COMPLETED","exit":"0:0","group":"campaign","out":"2-pass RDO: 171,813 → 170,717 B, 126,346 → 114,381 in-loop err."},{"id":"3764","name":"sem-pose-v2","gpu":"a100","res":"6c / 24G","start":"12-20 06:34:39","elapsed":"00:19:15","sec":1155,"state":"COMPLETED","exit":"0:0","group":"campaign","out":"semantic_v2: 194,642 B, reconstructed score 0.73530."},{"id":"3765","name":"sem-v2-rdo","gpu":"a100_3g.20gb","res":"6c / 24G","start":"12-20 06:34:39","elapsed":"00:35:22","sec":2122,"state":"COMPLETED","exit":"0:0","group":"campaign","out":"Stage-3 reverted; semantic_v2_rdo won at 0.67789 (193,411 B)."},{"id":"3766","name":"sem-v3","gpu":"a100","res":"6c / 24G","start":"12-20 07:12:43","elapsed":"00:21:58","sec":1318,"state":"COMPLETED","exit":"0:0","group":"campaign","out":"semantic_v3 (coupled 8-knob regression): 201,862 B, 1.56498 (rejected)."},{"id":"3767","name":"sem-verify-win","gpu":"a100_2g.10gb","res":"4c / 16G","start":"12-20 07:36:24","elapsed":"00:00:58","sec":58,"state":"COMPLETED","exit":"0:0","group":"campaign","out":"Clean-inflate + decoded-map CPU/GPU parity PASS (36.17 s inflate / 12.68 s CPU map decode)."},{"id":"3770","name":"sem-rdo-fp","gpu":"a100_3g.20gb","res":"4c / 16G","start":"Follow-up","elapsed":"00:01:04","sec":64,"state":"COMPLETED","exit":"0:0","group":"followup","out":"Frozen-pose ablation: 193,543 B, reconstructed score 0.76464 (33.06 s inflate / 58.19 s eval)."}],"manifest":[{"name":"archive.zip (193,411 B)","sha":"92222ccc67c1e5a7129ccb24c1c81cfe5c8c9d090e070f79843f6e5fefe26576","ok":"MATCH"},{"name":"payload.bin (193,554 B)","sha":"0e0895817603c46c13f0748c579d564fb515381c4f2e154d2a8b68e97e123d7c","ok":"MATCH"},{"name":"raw RGB (3,662,409,600 B)","sha":"7716924225c5b3a63ba62d93c1b754b400f13028a5753d46df272a555780a4c2","ok":"MATCH"},{"name":"decoded_maps (pure C99 CPU = ref)","sha":"84ccbe8b8583d57605a7fa2aad005234219b0c6749af8020b4e81e829408bb40","ok":"EXACT"}]}</script>
+
+<script>
+(() => {
+  const DATA = JSON.parse(document.getElementById("lab-data").textContent);
+  const WINNER = DATA.runs.find(r => r.id === DATA.winner_id);
+  const fmtInt = n => n === null ? "—" : Math.round(n).toLocaleString("en-US");
+  const fmtF = (n, d) => n === null ? "—" : n.toFixed(d);
+  const pct = (part, tot) => tot > 0 ? ((part / tot) * 100).toFixed(1) + "%" : "—";
+  const esc = s => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+
+  // 1. Run Comparator Pills
+  const pillsEl = document.getElementById("run-pills");
+  const locals = DATA.runs.filter(r => r.kind === "local");
+  const exts = DATA.runs.filter(r => r.kind === "external");
+  const mkPill = r => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "run-pill" + (r.kind === "external" ? " ext" : "") + (r.winner ? " win" : "") + (r.id === DATA.winner_id ? " active" : "");
+    b.dataset.id = r.id;
+    b.textContent = r.pill;
+    b.title = r.name + " (" + r.score + ")";
+    b.setAttribute("role", "tab");
+    b.addEventListener("click", () => selectRun(r.id));
+    return b;
+  };
+  locals.forEach(r => pillsEl.appendChild(mkPill(r)));
+  const div = document.createElement("span");
+  div.className = "pill-divider";
+  pillsEl.appendChild(div);
+  const elbl = document.createElement("span");
+  elbl.className = "pill-group-lbl";
+  elbl.textContent = "Ext:";
+  pillsEl.appendChild(elbl);
+  exts.forEach(r => pillsEl.appendChild(mkPill(r)));
+
+  function selectRun(id) {
+    const r = DATA.runs.find(x => x.id === id);
+    if (!r) return;
+    pillsEl.querySelectorAll(".run-pill").forEach(b => b.classList.toggle("active", b.dataset.id === id));
+    document.getElementById("c-name").textContent = r.name;
+    const badge = document.getElementById("c-badge");
+    badge.className = "badge " + (r.winner ? "badge-ok" : r.kind === "external" ? "badge-ext" : r.id === "v3" ? "badge-bad" : "");
+    badge.textContent = (r.winner ? "Local Winner · " : r.kind === "external" ? "External · " : "") + r.source + (r.kind === "local" ? " · " + r.device : "");
+    document.getElementById("c-score").textContent = r.kind === "external" ? fmtF(r.score, 4) : fmtF(r.score, 5);
+    const dEl = document.getElementById("c-delta");
+    if (r.id === WINNER.id) {
+      dEl.innerHTML = '<span class="ok-c">Winner baseline</span>';
+    } else {
+      const diff = r.score - WINNER.score;
+      const ratio = r.score > WINNER.score ? (r.score / WINNER.score).toFixed(2) + "× higher ratio" : (WINNER.score / r.score).toFixed(2) + "× lower ratio";
+      const cls = diff > 0 ? "pose-c" : "rate-c";
+      const sign = diff > 0 ? "+" : "";
+      dEl.innerHTML = '<span class="' + cls + '">' + sign + diff.toFixed(5) + ' vs v2_rdo (' + ratio + ')</span>';
+    }
+
+    const sBar = document.getElementById("c-score-bar");
+    const tLeg = document.getElementById("c-term-legend");
+    if (r.seg_term !== null && r.pose_term !== null && r.rate_term !== null) {
+      const tot = r.seg_term + r.pose_term + r.rate_term;
+      const wSeg = (r.seg_term / tot) * 100;
+      const wPose = (r.pose_term / tot) * 100;
+      const wRate = (r.rate_term / tot) * 100;
+      sBar.innerHTML =
+        '<div class="stack-seg s-seg" style="width:' + wSeg.toFixed(2) + '%" title="SegNet: ' + r.seg_term.toFixed(5) + '"></div>' +
+        '<div class="stack-seg s-pose" style="width:' + wPose.toFixed(2) + '%" title="PoseNet: ' + r.pose_term.toFixed(5) + '"></div>' +
+        '<div class="stack-seg s-rate" style="width:' + wRate.toFixed(2) + '%" title="Rate: ' + r.rate_term.toFixed(5) + '"></div>';
+      tLeg.innerHTML =
+        '<div class="term-cell"><div class="term-cell-k"><span class="sw" style="background:var(--seg)"></span>SegNet (100×)</div><div class="term-cell-v seg-c">' + r.seg_term.toFixed(5) + '</div><div class="term-cell-s">' + wSeg.toFixed(1) + '%</div></div>' +
+        '<div class="term-cell"><div class="term-cell-k"><span class="sw" style="background:var(--pose)"></span>PoseNet (√10×)</div><div class="term-cell-v pose-c">' + r.pose_term.toFixed(5) + '</div><div class="term-cell-s">' + wPose.toFixed(1) + '%</div></div>' +
+        '<div class="term-cell"><div class="term-cell-k"><span class="sw" style="background:var(--rate)"></span>Rate term</div><div class="term-cell-v rate-c">' + r.rate_term.toFixed(5) + '</div><div class="term-cell-s">' + wRate.toFixed(1) + '%</div></div>';
+    } else if (r.rate_term !== null) {
+      const rem = Math.max(0, r.score - r.rate_term);
+      const wRate = Math.min(100, (r.rate_term / r.score) * 100);
+      sBar.innerHTML =
+        '<div class="stack-seg s-ov" style="width:' + (100 - wRate).toFixed(2) + '%" title="Unreported distortion terms"></div>' +
+        '<div class="stack-seg s-rate" style="width:' + wRate.toFixed(2) + '%" title="Rate: ' + r.rate_term.toFixed(5) + '"></div>';
+      tLeg.innerHTML =
+        '<div class="term-cell"><div class="term-cell-k"><span class="sw" style="background:var(--seg)"></span>SegNet</div><div class="term-cell-v muted">—</div><div class="term-cell-s">not reported</div></div>' +
+        '<div class="term-cell"><div class="term-cell-k"><span class="sw" style="background:var(--pose)"></span>Distortion sum</div><div class="term-cell-v muted">~' + rem.toFixed(4) + '</div><div class="term-cell-s">implied</div></div>' +
+        '<div class="term-cell"><div class="term-cell-k"><span class="sw" style="background:var(--rate)"></span>Rate term</div><div class="term-cell-v rate-c">' + r.rate_term.toFixed(5) + '</div><div class="term-cell-s">' + wRate.toFixed(1) + '%</div></div>';
+    } else {
+      sBar.innerHTML = '<div class="stack-seg s-ov" style="width:100%"></div>';
+      tLeg.innerHTML = '<div class="term-cell" style="grid-column:1/-1"><div class="term-cell-k">Component breakdown not archived. Reconstructed score = <strong>' + fmtF(r.score, 5) + '</strong>.</div></div>';
+    }
+    document.getElementById("c-note").textContent = r.note;
+
+    // Byte breakdown panel
+    document.getElementById("b-total").textContent = r.bytes !== null ? fmtInt(r.bytes) + " B" : "Not archived";
+    const bBar = document.getElementById("c-byte-bar");
+    const bLeg = document.getElementById("c-byte-legend");
+    if (r.sections) {
+      const s = r.sections;
+      const tot = s.maps + s.even_weights + s.pose_codes + s.renderer;
+      const parts = [
+        {k: "Maps", v: s.maps, cls: "s-maps", col: "var(--seg)"},
+        {k: "Even weights", v: s.even_weights, cls: "s-even", col: "var(--pose)"},
+        {k: "Pose codes / data", v: s.pose_codes, cls: "s-code", col: "#fb923c"},
+        {k: "Renderer", v: s.renderer, cls: "s-rend", col: "var(--ok)"}
+      ].filter(p => p.v > 0);
+      bBar.innerHTML = parts.map(p => '<div class="stack-seg ' + p.cls + '" style="width:' + ((p.v / tot) * 100).toFixed(2) + '%" title="' + p.k + ': ' + fmtInt(p.v) + ' B"></div>').join("");
+      const ovTxt = (s.framing >= 0 ? "+" : "") + s.framing + " B framing · " + (s.zip_delta >= 0 ? "+" : "") + s.zip_delta + " B ZIP";
+      bLeg.innerHTML = parts.map(p =>
+        '<div class="byte-row"><span><span class="sw" style="background:' + p.col + '"></span>' + p.k + '</span><strong>' + fmtInt(p.v) + ' B <span class="muted">(' + pct(p.v, r.bytes) + ')</span></strong></div>'
+      ).join("") + '<div class="byte-row" style="grid-column:1/-1"><span>Container / ZIP</span><span class="muted">' + ovTxt + '</span></div>';
+    } else if (r.bytes !== null) {
+      bBar.innerHTML = '<div class="stack-seg s-rate" style="width:100%" title="Single stream: ' + fmtInt(r.bytes) + ' B"></div>';
+      const dB = r.bytes - WINNER.bytes;
+      const dStr = (dB >= 0 ? "+" : "") + fmtInt(dB) + " B vs v2_rdo";
+      bLeg.innerHTML =
+        '<div class="byte-row" style="grid-column:1/-1"><span>Single-stream archive</span><strong>' + fmtInt(r.bytes) + ' B</strong></div>' +
+        '<div class="byte-row" style="grid-column:1/-1"><span>Delta vs semantic_v2_rdo</span><span class="' + (dB > 0 ? "pose-c" : "rate-c") + '">' + dStr + '</span></div>';
+    } else {
+      bBar.innerHTML = '<div class="stack-seg s-ov" style="width:100%"></div>';
+      bLeg.innerHTML = '<div class="byte-row" style="grid-column:1/-1"><span>Archive byte count not recorded locally.</span></div>';
+    }
+    const maxB = 1228672;
+    const fillPct = r.bytes !== null ? Math.min(100, (r.bytes / maxB) * 100) : 0;
+    document.getElementById("b-scale-fill").style.width = fillPct.toFixed(2) + "%";
+    document.getElementById("b-ratio").textContent = r.bytes !== null ? fillPct.toFixed(1) + "%" : "—";
+  }
+  selectRun(DATA.winner_id);
+
+  // 2. Complete 10+2 Table (separated Encode / Inflate / Eval columns)
+  const runsBody = document.getElementById("runs-tbody");
+  DATA.runs.forEach(r => {
+    const tr = document.createElement("tr");
+    if (r.winner) tr.className = "win-row";
+    else if (r.kind === "external") tr.className = "ext-row";
+    else if (r.id === "v3") tr.className = "fail-row";
+    else if (r.id === "v2_rdo_fp") tr.className = "followup-row";
+    const segTxt = r.seg_term !== null ? fmtF(r.seg_term, 5) : "—";
+    const poseTxt = r.pose_term !== null ? fmtF(r.pose_term, 5) : "—";
+    const rateTxt = r.rate_term !== null ? fmtF(r.rate_term, 5) : "—";
+    const scTxt = r.kind === "external" ? fmtF(r.score, 4) : fmtF(r.score, 5);
+    tr.innerHTML =
+      "<td><strong>" + esc(r.name) + "</strong></td>" +
+      "<td class="muted">" + esc(r.source + (r.kind === "local" ? " (" + r.device + ")" : "")) + "</td>" +
+      "<td class="r">" + fmtInt(r.bytes) + "</td>" +
+      "<td class="r seg-c">" + segTxt + "</td>" +
+      "<td class="r pose-c">" + poseTxt + "</td>" +
+      "<td class="r rate-c">" + rateTxt + "</td>" +
+      "<td class="r"><strong>" + scTxt + "</strong></td>" +
+      "<td class="r muted">" + fmtF(r.encode_s, 2) + "</td>" +
+      "<td class="r muted">" + fmtF(r.inflate_s, 2) + "</td>" +
+      "<td class="r muted">" + fmtF(r.eval_s, 2) + "</td>";
+    runsBody.appendChild(tr);
+  });
+
+  // 3. Waterfall Transition Table
+  const wfBody = document.getElementById("waterfall-tbody");
+  const fmtS = v => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(5);
+  DATA.waterfall.forEach(w => {
+    const tr = document.createElement("tr");
+    if (w.cls === "win") tr.className = "win-row";
+    else if (w.cls === "bad") tr.className = "fail-row";
+    const tCls = w.d_tot < 0 ? "ok-c" : "pose-c";
+    tr.innerHTML =
+      "<td><strong>" + esc(w.step) + "</strong></td>" +
+      "<td class="r seg-c">" + fmtS(w.d_seg) + "</td>" +
+      "<td class="r pose-c">" + fmtS(w.d_pose) + "</td>" +
+      "<td class="r rate-c">" + fmtS(w.d_rate) + "</td>" +
+      "<td class="r " + tCls + ""><strong>" + fmtS(w.d_tot) + "</strong></td>" +
+      "<td style="white-space:normal;font-family:var(--sans);font-size:12px;color:#cfc8be">" + esc(w.note) + "</td>";
+    wfBody.appendChild(tr);
+  });
+
+  // 4. What-If Interactive Score Calculator (real 600-element pose_mse_v2_rdo)
+  const poseArr = DATA.pose_mse_v2_rdo;
+  const posePrefix = new Float64Array(poseArr.length + 1);
+  for (let i = 0; i < poseArr.length; i++) posePrefix[i + 1] = posePrefix[i] + poseArr[i];
+  const poseTotalSum = posePrefix[poseArr.length];
+  const BASE_SCORE = WINNER.score;
+  const wiK = document.getElementById("wi-k");
+  const wiExtra = document.getElementById("wi-extra");
+  const wiMap = document.getElementById("wi-map");
+  const wiSeg = document.getElementById("wi-seg");
+  const presetBtns = Array.from(document.querySelectorAll("#wi-presets .preset-btn"));
+
+  function updateWhatIf() {
+    const k = parseInt(wiK.value, 10);
+    const extra = parseInt(wiExtra.value, 10);
+    const mapPct = parseInt(wiMap.value, 10);
+    const segPct = parseInt(wiSeg.value, 10);
+
+    const mapsBytes = Math.round(DATA.base_maps_bytes * (mapPct / 100));
+    const totalBytes = mapsBytes + DATA.base_overhead_bytes + extra;
+    const remSum = Math.max(0, poseTotalSum - posePrefix[k]);
+    const mse = remSum / poseArr.length;
+    const segTerm = (DATA.base_seg_dist * (segPct / 100)) * 100;
+    const poseTerm = Math.sqrt(10 * mse);
+    const rateTerm = 25 * (totalBytes / DATA.original_bytes);
+    const score = segTerm + poseTerm + rateTerm;
+    const delta = score - BASE_SCORE;
+
+    document.getElementById("wi-k-val").textContent = k === 0 ? "0 pairs (current)" : k === 600 ? "600 pairs (perfect)" : k + (k === 1 ? " pair" : " pairs");
+    document.getElementById("wi-extra-val").textContent = "+" + fmtInt(extra) + " B";
+    document.getElementById("wi-map-val").textContent = mapPct + "% (" + fmtInt(mapsBytes) + " B)";
+    document.getElementById("wi-seg-val").textContent = segPct + "% (" + (DATA.base_seg_dist * (segPct / 100)).toFixed(8) + ")";
+    presetBtns.forEach(b => b.classList.toggle("active", parseInt(b.dataset.k, 10) === k));
+
+    document.getElementById("wi-score").textContent = score.toFixed(5);
+    const dSign = delta > 0 ? "+" : "";
+    const dCls = delta < -0.00001 ? "ok-c" : delta > 0.00001 ? "pose-c" : "muted";
+    document.getElementById("wi-delta").innerHTML = '<span class="' + dCls + '">' + dSign + delta.toFixed(5) + " vs 0.67789</span>";
+
+    const barTot = Math.max(score, 1e-9);
+    const wSeg = (segTerm / barTot) * 100;
+    const wPose = (poseTerm / barTot) * 100;
+    const wRate = (rateTerm / barTot) * 100;
+    document.getElementById("wi-bar").innerHTML =
+      '<div class="stack-seg s-seg" style="width:' + wSeg.toFixed(2) + '%"></div>' +
+      '<div class="stack-seg s-pose" style="width:' + wPose.toFixed(2) + '%"></div>' +
+      '<div class="stack-seg s-rate" style="width:' + wRate.toFixed(2) + '%"></div>';
+    document.getElementById("wi-terms").innerHTML =
+      '<div class="term-cell"><div class="term-cell-k"><span class="sw" style="background:var(--seg)"></span>SegNet</div><div class="term-cell-v seg-c">' + segTerm.toFixed(5) + '</div><div class="term-cell-s">' + wSeg.toFixed(1) + '%</div></div>' +
+      '<div class="term-cell"><div class="term-cell-k"><span class="sw" style="background:var(--pose)"></span>PoseNet</div><div class="term-cell-v pose-c">' + poseTerm.toFixed(5) + '</div><div class="term-cell-s">' + wPose.toFixed(1) + '%</div></div>' +
+      '<div class="term-cell"><div class="term-cell-k"><span class="sw" style="background:var(--rate)"></span>Rate</div><div class="term-cell-v rate-c">' + rateTerm.toFixed(5) + '</div><div class="term-cell-s">' + wRate.toFixed(1) + '%</div></div>';
+
+    document.getElementById("wi-bytes").textContent = fmtInt(totalBytes) + " B";
+    document.getElementById("wi-mse").textContent = mse.toFixed(8);
+    const g158 = score / DATA.ext_refs.pr158;
+    const g160 = score / DATA.ext_refs.pr160;
+    document.getElementById("wi-gap158").innerHTML = '<span class="' + (g158 <= 1 ? "ok-c" : "pose-c") + '">' + g158.toFixed(2) + "×</span>";
+    document.getElementById("wi-gap160").innerHTML = '<span class="' + (g160 <= 1 ? "ok-c" : "pose-c") + '">' + g160.toFixed(2) + "×</span>";
+    document.getElementById("wi-verdict").textContent =
+      score <= DATA.ext_refs.pr160
+        ? "Reaches below PR #160 (0.0692) under these hypothetical settings."
+        : score <= DATA.ext_refs.pr158
+          ? "Reaches below PR #158 (0.0883), still above PR #160 (0.0692)."
+          : "Remains above both external references (+" + (score - DATA.ext_refs.pr158).toFixed(5) + " above #158).";
+  }
+  [wiK, wiExtra, wiMap, wiSeg].forEach(el => el.addEventListener("input", updateWhatIf));
+  presetBtns.forEach(b => b.addEventListener("click", () => { wiK.value = b.dataset.k; updateWhatIf(); }));
+  document.getElementById("wi-reset").addEventListener("click", () => {
+    wiK.value = "0"; wiExtra.value = "0"; wiMap.value = "100"; wiSeg.value = "100"; updateWhatIf();
+  });
+  updateWhatIf();
+
+  // Counterfactual reference table
+  const cfBody = document.getElementById("cf-tbody");
+  DATA.counterfactuals.forEach(c => {
+    const tr = document.createElement("tr");
+    if (c.k === 0) tr.className = "win-row";
+    const d = c.score - BASE_SCORE;
+    const dStr = c.k === 0 ? "baseline" : d.toFixed(5);
+    tr.innerHTML =
+      "<td><strong>" + esc(c.label) + "</strong></td>" +
+      "<td class="r">" + c.mse.toFixed(8) + "</td>" +
+      "<td class="r seg-c">" + c.seg.toFixed(6) + "</td>" +
+      "<td class="r pose-c">" + c.pose.toFixed(6) + "</td>" +
+      "<td class="r rate-c">" + c.rate.toFixed(6) + "</td>" +
+      "<td class="r"><strong>" + c.score.toFixed(5) + "</strong></td>" +
+      "<td class="r ok-c">" + dStr + "</td>";
+    cfBody.appendChild(tr);
+  });
+
+  // 5. Filterable Dead-Lanes Graveyard
+  const gGrid = document.getElementById("grave-grid");
+  DATA.graveyard.forEach(item => {
+    const card = document.createElement("article");
+    const catCls = item.cat.indexOf("HEVC") === 0 ? "HEVC" : item.cat;
+    card.className = "tomb cat-" + catCls;
+    card.dataset.cat = item.cat;
+    card.innerHTML =
+      '<div class="tomb-top"><span class="tomb-title">' + esc(item.title) + '</span><span class="tomb-cat">' + esc(item.cat) + '</span></div>' +
+      '<div class="tomb-metric">' + esc(item.metric) + '</div>' +
+      '<details><summary>Post-mortem details</summary><p>' + esc(item.detail) + '</p></details>';
+    gGrid.appendChild(card);
+  });
+  document.getElementById("grave-filters").addEventListener("click", e => {
+    const btn = e.target.closest(".fbtn");
+    if (!btn) return;
+    const cat = btn.dataset.cat;
+    document.querySelectorAll("#grave-filters .fbtn").forEach(b => b.classList.toggle("active", b === btn));
+    let shown = 0;
+    gGrid.querySelectorAll(".tomb").forEach(c => {
+      const vis = cat === "All" || c.dataset.cat === cat;
+      c.classList.toggle("hidden", !vis);
+      if (vis) shown++;
+    });
+    document.getElementById("grave-count").textContent = shown + " / " + DATA.graveyard.length + " shown";
+  });
+
+  // 6. Filterable Slurm Campaign + Follow-Up Ledger
+  const sBody = document.getElementById("slurm-tbody");
+  DATA.slurm.forEach(j => {
+    const tr = document.createElement("tr");
+    tr.dataset.state = j.state;
+    if (j.id === "3765" || j.id === "3767") tr.className = "win-row";
+    else if (j.group === "followup") tr.className = "followup-row";
+    else if (j.state === "FAILED") tr.className = "fail-row";
+    const idTag = j.group === "followup" ? j.id + " ★" : j.id;
+    tr.innerHTML =
+      "<td><strong>" + esc(idTag) + "</strong></td>" +
+      "<td>" + esc(j.name) + "</td>" +
+      "<td>" + esc(j.gpu) + "</td>" +
+      "<td class="muted">" + esc(j.res) + "</td>" +
+      "<td class="muted">" + esc(j.start) + "</td>" +
+      "<td class="r">" + esc(j.elapsed) + " (" + fmtInt(j.sec) + ")</td>" +
+      '<td><span class="st st-' + esc(j.state) + '">' + esc(j.state) + '</span> <span class="muted">(' + esc(j.exit) + ')</span></td>' +
+      "<td style="white-space:normal;font-family:var(--sans);font-size:12px;color:#cfc8be">" + esc(j.out) + "</td>";
+    sBody.appendChild(tr);
+  });
+  document.getElementById("slurm-filters").addEventListener("click", e => {
+    const btn = e.target.closest(".fbtn");
+    if (!btn) return;
+    const st = btn.dataset.state;
+    document.querySelectorAll("#slurm-filters .fbtn").forEach(b => b.classList.toggle("active", b === btn));
+    let shown = 0, campSec = 0, fuSec = 0;
+    sBody.querySelectorAll("tr").forEach(tr => {
+      const vis = st === "All" || tr.dataset.state === st;
+      tr.classList.toggle("hidden", !vis);
+      if (vis) {
+        shown++;
+        const rawId = tr.cells[0].textContent.replace(" ★", "");
+        const j = DATA.slurm.find(x => x.id === rawId);
+        if (j) {
+          if (j.group === "followup") fuSec += j.sec;
+          else campSec += j.sec;
+        }
+      }
+    });
+    const tail = fuSec > 0 ? " · " + fmtInt(campSec) + " s campaign + " + fmtInt(fuSec) + " s follow-up" : " · " + fmtInt(campSec) + " s campaign";
+    document.getElementById("slurm-count").textContent = shown + " / " + DATA.slurm.length + " jobs" + tail;
+  });
+
+  // 7. Verification Manifest + Copy Buttons
+  const mBody = document.getElementById("manifest-tbody");
+  DATA.manifest.forEach(m => {
+    const tr = document.createElement("tr");
+    tr.innerHTML =
+      "<td><strong>" + esc(m.name) + "</strong></td>" +
+      '<td style="word-break:break-all;white-space:normal">' + esc(m.sha) + '<button type="button" class="hash-btn" data-hash="' + esc(m.sha) + '">copy</button></td>' +
+      '<td class="r"><span class="st st-COMPLETED">' + esc(m.ok) + '</span></td>';
+    mBody.appendChild(tr);
+  });
+
+  function copyText(txt, btn, orig) {
+    const done = () => {
+      btn.textContent = "copied";
+      setTimeout(() => { btn.textContent = orig; }, 1400);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(done).catch(() => fallbackCopy(txt, done));
+    } else {
+      fallbackCopy(txt, done);
+    }
+  }
+  function fallbackCopy(txt, done) {
+    const ta = document.createElement("textarea");
+    ta.value = txt;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand("copy"); } catch (_) {}
+    document.body.removeChild(ta);
+    done();
+  }
+  document.addEventListener("click", e => {
+    const cb = e.target.closest(".copy-btn");
+    if (cb) {
+      const target = document.getElementById(cb.dataset.copy);
+      if (target) copyText(target.textContent, cb, "Copy");
+      return;
+    }
+    const hb = e.target.closest(".hash-btn");
+    if (hb) copyText(hb.dataset.hash, hb, "copy");
+  });
+
+  // 8. Click-to-Zoom Lightbox
+  const lb = document.getElementById("lightbox");
+  const lbImg = document.getElementById("lb-img");
+  const lbCap = document.getElementById("lb-cap");
+  document.querySelectorAll("figure.fig .plate").forEach(pl => {
+    pl.addEventListener("click", () => {
+      const img = pl.querySelector("img");
+      const cap = pl.parentElement.querySelector("figcaption");
+      lbImg.src = img.getAttribute("src");
+      lbImg.alt = img.getAttribute("alt") || "";
+      lbCap.innerHTML = cap ? cap.innerHTML : "";
+      lb.classList.add("open");
+    });
+  });
+  function closeLb() {
+    lb.classList.remove("open");
+    lbImg.removeAttribute("src");
+  }
+  document.getElementById("lb-close").addEventListener("click", closeLb);
+  lb.addEventListener("click", e => { if (e.target === lb) closeLb(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && lb.classList.contains("open")) closeLb(); });
+
+  // 9. Active section jump highlighting
+  const jumpLinks = Array.from(document.querySelectorAll(".jump a[href^='#s']"));
+  if ("IntersectionObserver" in window) {
+    const obs = new IntersectionObserver(entries => {
+      entries.forEach(en => {
+        if (en.isIntersecting) {
+          jumpLinks.forEach(a => a.classList.toggle("active", a.getAttribute("href") === "#" + en.target.id));
+        }
+      });
+    }, {rootMargin: "-25% 0px -65% 0px"});
+    document.querySelectorAll("section.sec").forEach(s => obs.observe(s));
+  }
+})();
+</script>
+</body>
+</html>
