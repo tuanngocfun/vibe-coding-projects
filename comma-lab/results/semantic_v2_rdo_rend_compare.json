@@ -1,0 +1,13 @@
+{
+  "orig_rend": {
+    "errors": 114382,
+    "bytes": 5817,
+    "partial": 0.10083612433847138
+  },
+  "ft_rend": {
+    "errors": 121506,
+    "bytes": 5817,
+    "partial": 0.1068752139652075
+  },
+  "chosen": "/data/ngocnt/comma_v2_work/runs/renderer/w32/renderer_weights.bin"
+}
