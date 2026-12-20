@@ -191,9 +191,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--basis-scale", type=float, default=32.0)
     parser.add_argument("--residual-scale", type=float, default=64.0)
     parser.add_argument("--stage1-steps", type=int, default=1500)
+    parser.add_argument("--stage1-joint-steps", type=int, default=0, help="Optional Stage 1b joint (model, codes) steps")
     parser.add_argument("--stage2-iters", type=int, default=180)
     parser.add_argument("--polish-top", type=int, default=64, help="Number of worst pairs to polish after Stage 2")
     parser.add_argument("--polish-iters", type=int, default=300, help="Extra steering iters on worst outlier pairs")
+    parser.add_argument("--polish2-top", type=int, default=0, help="Optional Round-2 outlier polish count (zero anchor)")
+    parser.add_argument("--polish2-iters", type=int, default=0, help="Optional Round-2 outlier polish iters")
+    parser.add_argument("--scale-mult", type=float, default=2.5, help="Headroom multiplier for Stage-2 fixed pose code scale")
     parser.add_argument("--code-l2", type=float, default=1e-5, help="L2 anchor regularization weight toward norm_pose in Stage 2")
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--stage1-lr-net", type=float, default=3e-3)
@@ -303,6 +307,40 @@ def main() -> None:
     else:
         print(f"[stage1] skipped (num_params={num_params}, stage1_steps={args.stage1_steps})", flush=True)
 
+    # ---------------- Stage 1b: Optional joint (model, codes) conditioning ----------------
+    codes_init_np = norm_pose_np.copy()
+    if num_params > 0 and args.stage1_joint_steps > 0:
+        joint_codes = torch.nn.Parameter(norm_pose_t.clone())
+        opt1b = torch.optim.AdamW([
+            {"params": list(model.parameters()), "lr": 1e-3},
+            {"params": [joint_codes], "lr": 5e-3},
+        ])
+        sched1b = torch.optim.lr_scheduler.CosineAnnealingLR(opt1b, T_max=max(1, args.stage1_joint_steps))
+        model.train()
+        for step in range(1, args.stage1_joint_steps + 1):
+            idx_np = rng.integers(0, n_pairs, size=min(args.batch_size, n_pairs))
+            idx = torch.from_numpy(idx_np).to(device=device, dtype=torch.long)
+
+            odd_b = odd_all_cpu[idx_np].to(device=device, dtype=torch.float32)
+            c_b = joint_codes[idx]
+            tgt_b = pose_t[idx]
+            anchor_b = norm_pose_t[idx]
+
+            even_b = bilinear_roundtrip_ste(model(odd_b, c_b))
+            odd_eval_b = bilinear_roundtrip_ste(odd_b)
+            pred_b = posenet_forward_384(posenet, even_b, odd_eval_b)
+            mse_loss = F.mse_loss(pred_b, tgt_b)
+            loss = mse_loss + 1e-4 * F.mse_loss(c_b, anchor_b)
+
+            opt1b.zero_grad(set_to_none=True)
+            loss.backward()
+            opt1b.step()
+            sched1b.step()
+
+            if step == 1 or step % 200 == 0 or step == args.stage1_joint_steps:
+                print(f"[stage1b] step {step:4d}/{args.stage1_joint_steps} mse={mse_loss.item():.6e}", flush=True)
+        codes_init_np = joint_codes.detach().cpu().numpy().astype(np.float32)
+
     # Pack & reload quantized EvenFrameGenerator weights for Stage 2.
     even_blob = pack_even_weights(model, bits=args.bits)
     model_q = load_even_weights(even_blob, device=device)
@@ -312,12 +350,12 @@ def main() -> None:
     # ---------------- Stage 2: High-precision per-pair steering ----------------
     qmax = (1 << (args.code_bits - 1)) - 1
     fixed_scale_np = (
-        2.5 * np.maximum(np.abs(norm_pose_np).max(axis=0), 1.0).astype(np.float32) / float(qmax)
+        float(args.scale_mult) * np.maximum(np.abs(codes_init_np).max(axis=0), 1.0).astype(np.float32) / float(qmax)
     ).astype(np.float32)
     fixed_scale_t = torch.from_numpy(fixed_scale_np).to(device=device, dtype=torch.float32)
     clamp_limit_t = fixed_scale_t * float(qmax)
 
-    codes_s2_np = norm_pose_np.copy()
+    codes_s2_np = codes_init_np.copy()
 
     print(f"[stage2] steering {n_pairs} pairs ({args.stage2_iters} iters/batch, "
           f"code_bits={args.code_bits}, qmax={qmax})...", flush=True)
@@ -326,7 +364,8 @@ def main() -> None:
         odd_b = odd_all_cpu[start:end].to(device=device, dtype=torch.float32)
         tgt_b = pose_t[start:end]
         anchor_b = norm_pose_t[start:end]
-        c_b = torch.nn.Parameter(anchor_b.clone())
+        init_c_b = torch.from_numpy(codes_init_np[start:end]).to(device=device, dtype=torch.float32)
+        c_b = torch.nn.Parameter(init_c_b.clone())
         opt2 = torch.optim.Adam([c_b], lr=args.stage2_lr_code)
         sched2 = torch.optim.lr_scheduler.CosineAnnealingLR(opt2, T_max=max(1, args.stage2_iters))
         odd_dith_b = bilinear_roundtrip_ste(odd_b).detach()
@@ -433,6 +472,62 @@ def main() -> None:
             print(f"[polish] chunk {p_start:3d}..{p_end:3d}/{top_k} mean_ste_mse={float(best_pair_mse.mean()):.6e} "
                   f"max_ste_mse={float(best_pair_mse.max()):.6e}", flush=True)
 
+    # ---------------- Optional Polish Round 2 (zero anchor resistance) ----------------
+    top_k2 = min(max(0, int(args.polish2_top)), n_pairs)
+    if top_k2 > 0 and args.polish2_iters > 0:
+        cq_r1, _ = quantize_pose_codes(codes_s2_np, bits=args.code_bits, scales=fixed_scale_np)
+        deq_r1 = (cq_r1.astype(np.float32) * fixed_scale_np[None, :]).copy()
+        r1_mse, r1_preds = eval_exact_dither_posenet(
+            model=model_q, posenet=posenet, odd_raw_src=odd_all_cpu,
+            codes_f32=deq_r1, target_pose=pose, batch_size=args.batch_size, device=device,
+        )
+        r1_per_pair = np.mean((r1_preds - pose) ** 2, axis=1, dtype=np.float64)
+        print(f"[polish2] pre-r2 exact mse={r1_mse:.6e} p99={np.percentile(r1_per_pair, 99):.6e} "
+              f"max={np.max(r1_per_pair):.6e}", flush=True)
+        worst2 = np.argsort(r1_per_pair)[::-1][:top_k2]
+        bs2 = max(1, min(args.batch_size, top_k2))
+        for p_start in range(0, top_k2, bs2):
+            p_end = min(top_k2, p_start + bs2)
+            b_idx_np = np.ascontiguousarray(worst2[p_start:p_end])
+            b_idx_t = torch.from_numpy(b_idx_np).to(device=device, dtype=torch.long)
+            odd_b = odd_all_cpu[b_idx_np].to(device=device, dtype=torch.float32)
+            tgt_b = pose_t[b_idx_t]
+            init_c = torch.from_numpy(codes_s2_np[b_idx_np]).to(device=device, dtype=torch.float32)
+            c_b = torch.nn.Parameter(init_c.clone())
+            opt_p2 = torch.optim.Adam([c_b], lr=0.015)
+            sched_p2 = torch.optim.lr_scheduler.CosineAnnealingLR(opt_p2, T_max=max(1, args.polish2_iters))
+            odd_dith_b = bilinear_roundtrip_ste(odd_b).detach()
+
+            best_c = init_c.clone()
+            with torch.no_grad():
+                pred0 = posenet_forward_384(posenet, bilinear_roundtrip_ste(model_q(odd_b, quant_ste(c_b, fixed_scale_t, qmax))), odd_dith_b)
+                best_pair_mse = (pred0 - tgt_b).pow(2).mean(dim=1)
+            for _ in range(args.polish2_iters):
+                c_q = quant_ste(c_b, fixed_scale_t, qmax)
+                pred_b = posenet_forward_384(posenet, bilinear_roundtrip_ste(model_q(odd_b, c_q)), odd_dith_b)
+                pair_mse = (pred_b - tgt_b).pow(2).mean(dim=1)
+                with torch.no_grad():
+                    imp = pair_mse < best_pair_mse
+                    if imp.any():
+                        best_pair_mse = torch.where(imp, pair_mse, best_pair_mse)
+                        best_c[imp] = c_b[imp]
+                opt_p2.zero_grad(set_to_none=True)
+                pair_mse.mean().backward()
+                opt_p2.step()
+                with torch.no_grad():
+                    c_b.clamp_(-clamp_limit_t, clamp_limit_t)
+                sched_p2.step()
+            with torch.no_grad():
+                pred_f = posenet_forward_384(posenet, bilinear_roundtrip_ste(model_q(odd_b, quant_ste(c_b, fixed_scale_t, qmax))), odd_dith_b)
+                pair_mse_f = (pred_f - tgt_b).pow(2).mean(dim=1)
+                imp_f = pair_mse_f < best_pair_mse
+                if imp_f.any():
+                    best_c[imp_f] = c_b[imp_f]
+                    best_pair_mse = torch.where(imp_f, pair_mse_f, best_pair_mse)
+            codes_s2_np[b_idx_np] = best_c.detach().cpu().numpy().astype(np.float32)
+            print(f"[polish2] chunk {p_start:3d}..{p_end:3d}/{top_k2} mean_ste_mse={float(best_pair_mse.mean()):.6e} "
+                  f"max_ste_mse={float(best_pair_mse.max()):.6e}", flush=True)
+
     # Exact quantization on the shared fixed_scale grid + delta-coding + lzma round-trip.
     codes_q, scales = quantize_pose_codes(codes_s2_np, bits=args.code_bits, scales=fixed_scale_np)
     clamp_hits = int(np.sum(np.abs(codes_q.astype(np.int32)) >= qmax))
@@ -479,9 +574,13 @@ def main() -> None:
         "weight_bits": int(args.bits),
         "code_bits": int(args.code_bits),
         "stage1_steps": int(args.stage1_steps),
+        "stage1_joint_steps": int(args.stage1_joint_steps),
         "stage2_iters": int(args.stage2_iters),
         "polish_top": int(top_k),
         "polish_iters": int(args.polish_iters),
+        "polish2_top": int(top_k2),
+        "polish2_iters": int(args.polish2_iters),
+        "scale_mult": float(args.scale_mult),
         "code_l2": float(args.code_l2),
         "batch_size": int(args.batch_size),
         "seed": int(args.seed),
