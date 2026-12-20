@@ -1,0 +1,21 @@
+{
+  "name": "semantic_v2",
+  "device": "cuda",
+  "samples": 600,
+  "archive_bytes": 194642,
+  "original_bytes": 37545489,
+  "compression_rate": 0.005184164734144227,
+  "segnet_distortion": 0.00107103,
+  "posenet_distortion": 0.02485931,
+  "segnet_term": 0.10710299999999999,
+  "posenet_term": 0.49859111504317843,
+  "rate_term": 0.12960411835360566,
+  "score_exact": 0.735298233396784,
+  "raw_bytes": 3662409600,
+  "raw_sha256": "6dc4898cc5989422e8a1f4116584995758a6702cdb25dd398cdcb85b1a1ea0e5",
+  "archive_sha256": "71fee41671d74bb9c8e1352ef8dc3ce2fd4f8926f996c63953a8faf2386d65a3",
+  "decoded_maps_sha256": "780899715a842210e190da411b157136190c29d50928e944d8b92b051ddfc0f3",
+  "inflate_seconds": 30.2,
+  "evaluate_total_seconds": 52.33997799362987,
+  "decoder_only_staged": true
+}

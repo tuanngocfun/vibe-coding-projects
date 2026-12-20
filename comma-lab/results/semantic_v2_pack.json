@@ -1,0 +1,14 @@
+{
+  "maps_bytes": 171813,
+  "renderer_bytes": 5817,
+  "even_weights_bytes": 10692,
+  "pose_codes_bytes": 6348,
+  "sections_sum_bytes": 194670,
+  "container_overhead_bytes": 112,
+  "payload_bytes": 194782,
+  "zip_bytes": 194642,
+  "zip_overhead_bytes": -140,
+  "zip_mode": "deflated",
+  "zip_sha256": "71fee41671d74bb9c8e1352ef8dc3ce2fd4f8926f996c63953a8faf2386d65a3",
+  "payload_sha256": "829e4be02493d26da1fb2c55a3fc299e37a1dffdd873643108b2877966347bbb"
+}
