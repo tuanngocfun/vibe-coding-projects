@@ -29,7 +29,7 @@ test("home navigation and major sections render without browser errors", async (
     path: testInfo.outputPath("home-full.png"),
   });
   await page
-    .getByRole("link", { name: "Explore 20 products" })
+    .getByRole("link", { name: "View catalog", exact: true })
     .click({ noWaitAfter: true });
   await page.waitForURL(/\/solutions/, { timeout: 90_000 });
   await expect(page.getByRole("heading", { level: 1 })).toContainText(
@@ -161,7 +161,10 @@ test("mobile menu and fallback experience work", async ({ page }, testInfo) => {
   await page.goto("/");
   await expect(page.getByText("See the risk. Engineer the layer.")).toBeVisible();
   await page.getByText("Menu", { exact: true }).click();
-  await page.getByRole("link", { name: "Applications", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Mobile navigation" })
+    .getByRole("link", { name: "Applications", exact: true })
+    .click();
   await expect(page).toHaveURL(/\/applications/);
   await page.screenshot({
     path: testInfo.outputPath("applications-mobile.png"),
