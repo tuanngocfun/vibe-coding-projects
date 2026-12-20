@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.venv/
+*.npy
+*.raw
+*.mkv
+*.zip
+*.safetensors
+runs/
+*.log
