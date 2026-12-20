@@ -111,38 +111,64 @@ class EvenFrameGenerator(nn.Module):
     """Generates even RGB frames conditioned on odd RGB frames and pose codes.
 
     pose_code layout (B, code_dim):
-      - [:, 0:6]: global affine warp (dx, dy, scale, rot, shear_x, shear_y)
-      - [:, 6:6+num_basis]: zero-byte analytic 2D spatial basis coefficients
+      - When has_code_proj is True (default whenever code_dim != 6 + num_basis),
+        a compact linear layer self.code_proj projects pose_code -> (6 + num_basis)
+        latent coefficients for the affine warp and analytic basis.
+      - Otherwise latent = pose_code directly (backward compatible with v1 blobs).
+      - latent[:, 0:6]: global affine warp (dx, dy, scale, rot, shear_x, shear_y)
+      - latent[:, 6:6+num_basis]: zero-byte analytic 2D spatial basis coefficients
       - entire pose_code: FiLM conditioning vector for the optional tiny ConvNet residual
     """
 
     def __init__(
         self,
-        hidden: int = 24,
+        hidden: int = 32,
         num_basis: int = 12,
-        code_dim: int = 18,
+        code_dim: int = 8,
         use_conv: bool = True,
-        warp_scale: float = 0.06,
-        basis_scale: float = 20.0,
-        residual_scale: float = 48.0,
+        warp_scale: float = 0.12,
+        basis_scale: float = 32.0,
+        residual_scale: float = 64.0,
+        has_code_proj: Optional[bool] = None,
     ) -> None:
         super().__init__()
-        if code_dim < 6 + num_basis:
-            raise ValueError(f"code_dim ({code_dim}) must be >= 6 + num_basis ({6 + num_basis})")
         if hidden < 1:
             raise ValueError(f"hidden must be >= 1, got {hidden}")
         if num_basis < 0:
             raise ValueError(f"num_basis must be >= 0, got {num_basis}")
+        if code_dim < 1:
+            raise ValueError(f"code_dim must be >= 1, got {code_dim}")
+
+        proj_dim = 6 + int(num_basis)
+        if has_code_proj is None:
+            has_code_proj = (int(code_dim) != proj_dim)
+        has_code_proj = bool(has_code_proj)
+        if not has_code_proj and int(code_dim) < proj_dim:
+            raise ValueError(
+                f"code_dim ({code_dim}) must be >= 6 + num_basis ({proj_dim}) when has_code_proj=False"
+            )
 
         self.hidden = int(hidden)
         self.num_basis = int(num_basis)
         self.code_dim = int(code_dim)
+        self.proj_dim = proj_dim
         self.use_conv = bool(use_conv)
         self.warp_scale = float(warp_scale)
         self.basis_scale = float(basis_scale)
         self.residual_scale = float(residual_scale)
+        self.has_code_proj = has_code_proj
 
         self._basis_cache: Dict[Tuple[int, int, torch.device, torch.dtype], torch.Tensor] = {}
+
+        if self.has_code_proj:
+            self.code_proj = nn.Linear(self.code_dim, self.proj_dim)
+            nn.init.normal_(self.code_proj.weight, mean=0.0, std=0.02)
+            nn.init.zeros_(self.code_proj.bias)
+            with torch.no_grad():
+                diag = min(6, self.code_dim, self.proj_dim)
+                self.code_proj.weight[:diag, :diag] = torch.eye(diag) * 0.25
+        else:
+            self.code_proj = None
 
         if self.use_conv:
             self.conv1 = nn.Conv2d(3, self.hidden, kernel_size=3, padding=1)
@@ -174,6 +200,7 @@ class EvenFrameGenerator(nn.Module):
             "warp_scale": self.warp_scale,
             "basis_scale": self.basis_scale,
             "residual_scale": self.residual_scale,
+            "has_code_proj": self.has_code_proj,
         }
 
     def _get_basis(self, height: int, width: int, device: torch.device, dtype: torch.dtype) -> torch.Tensor:
@@ -195,10 +222,10 @@ class EvenFrameGenerator(nn.Module):
 
         cos_r = torch.cos(rot)
         sin_r = torch.sin(rot)
-        m00 = sc * cos_r
-        m01 = sc * (-sin_r + shx * cos_r)
+        m00 = sc * cos_r - sc * shy * sin_r
+        m01 = sc * (shx * cos_r - sin_r)
         m10 = sc * (sin_r + shy * cos_r)
-        m11 = sc * (cos_r - shy * sin_r)
+        m11 = sc * (cos_r + shx * sin_r)
 
         row0 = torch.stack([m00, m01, dx], dim=1)
         row1 = torch.stack([m10, m11, dy], dim=1)
@@ -243,12 +270,13 @@ class EvenFrameGenerator(nn.Module):
                 f"Expected pose_code ({odd_rgb.shape[0]}, {self.code_dim}), got {tuple(pose_code.shape)}"
             )
 
-        out = self._affine_warp(odd_rgb, pose_code[:, :6])
+        latent = self.code_proj(pose_code) if self.code_proj is not None else pose_code
+        out = self._affine_warp(odd_rgb, latent[:, :6])
 
         if self.num_basis > 0:
             _, _, h, w = odd_rgb.shape
             basis = self._get_basis(h, w, odd_rgb.device, odd_rgb.dtype)
-            alpha = pose_code[:, 6 : 6 + self.num_basis]
+            alpha = latent[:, 6 : 6 + self.num_basis]
             basis_field = torch.einsum("bm,mhw->bhw", alpha, basis).unsqueeze(1)
             out = out + basis_field * self.basis_scale
 
@@ -314,7 +342,9 @@ def load_even_weights(blob: bytes, device: str | torch.device = "cpu") -> EvenFr
     header = json.loads(blob[10:header_end].decode("utf-8"))
     raw_payload = lzma.decompress(blob[header_end:], format=lzma.FORMAT_XZ)
 
-    config = header["config"]
+    config = dict(header["config"])
+    # Backward compatibility with v1 EVFW blobs serialized before has_code_proj existed.
+    config.setdefault("has_code_proj", False)
     tensors_meta = header["tensors"]
     np_dtype = np.int8 if bits == 8 else np.int16
     elem_size = np.dtype(np_dtype).itemsize
@@ -348,20 +378,40 @@ def load_even_weights(blob: bytes, device: str | torch.device = "cpu") -> EvenFr
     return model
 
 
-def quantize_pose_codes(codes: np.ndarray, bits: int = 8) -> Tuple[np.ndarray, np.ndarray]:
-    """Per-dimension symmetric quantization of (N, code_dim) float32 pose codes."""
+def quantize_pose_codes(
+    codes: np.ndarray,
+    bits: int = 12,
+    scales: Optional[np.ndarray] = None,
+) -> Tuple[np.ndarray, np.ndarray]:
+    """Per-dimension symmetric quantization of (N, code_dim) float32 pose codes.
+
+    Supports bits in {8, 10, 12, 16}. For bits > 8, values are stored in int16
+    and clamped strictly to [-qmax, qmax] where qmax = (1 << (bits - 1)) - 1.
+    If scales is provided, quantization uses that exact scale grid.
+    """
     codes_f = np.asarray(codes, dtype=np.float32)
     if codes_f.ndim != 2:
         raise ValueError(f"Expected 2D codes (N, code_dim), got {codes_f.shape}")
-    if bits not in (8, 16):
-        raise ValueError(f"bits must be 8 or 16, got {bits}")
+    if bits not in (8, 10, 12, 16):
+        raise ValueError(f"bits must be one of (8, 10, 12, 16), got {bits}")
 
     qmax = (1 << (bits - 1)) - 1
     np_dtype = np.int8 if bits == 8 else np.int16
-    max_abs = np.max(np.abs(codes_f), axis=0) if codes_f.shape[0] > 0 else np.zeros(codes_f.shape[1], dtype=np.float32)
-    scales = np.where(max_abs > 0.0, max_abs / float(qmax), 1.0).astype(np.float32)
-    codes_q = np.clip(np.rint(codes_f / scales[None, :]), -qmax, qmax).astype(np_dtype)
-    return codes_q, scales
+    if scales is not None:
+        scales_arr = np.broadcast_to(
+            np.asarray(scales, dtype=np.float32), (codes_f.shape[1],)
+        ).astype(np.float32, copy=True)
+        if not np.all(np.isfinite(scales_arr)) or np.any(scales_arr <= 0.0):
+            raise ValueError("scales must be finite and strictly positive")
+    else:
+        max_abs = (
+            np.max(np.abs(codes_f), axis=0)
+            if codes_f.shape[0] > 0
+            else np.zeros(codes_f.shape[1], dtype=np.float32)
+        )
+        scales_arr = np.where(max_abs > 0.0, max_abs / float(qmax), 1.0).astype(np.float32)
+    codes_q = np.clip(np.rint(codes_f / scales_arr[None, :]), -qmax, qmax).astype(np_dtype)
+    return codes_q, scales_arr
 
 
 def pack_pose_codes(
