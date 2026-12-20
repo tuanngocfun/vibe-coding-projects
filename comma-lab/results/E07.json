@@ -1,0 +1,46 @@
+{
+  "id": "E07",
+  "kind": "E04 label parity only",
+  "torch": "2.11.0+cu128",
+  "archive_bytes": 237219,
+  "archive_sha256": "aad90a5bb6c647b7c836f02c9a0df0cda2f3de2dc726d967afade898d44078c0",
+  "label_shape": [
+    600,
+    384,
+    512
+  ],
+  "label_layout": "uint8 THW, C order",
+  "cpu_threads": 4,
+  "cpu": {
+    "seconds": 4.086422499269247,
+    "active_cells": 1981986,
+    "labels_sha256": "7fa9f457750e15ac9d75e5a5dd8a98ce0504f5d60f8fd6257b783b39f7740544",
+    "vs_target": {
+      "mismatched_pixels": 412461,
+      "mismatched_frames": 600,
+      "max_mismatches_per_frame": 986
+    }
+  },
+  "cuda": {
+    "seconds": 0.3675151029601693,
+    "active_cells": 1981986,
+    "labels_sha256": "7fa9f457750e15ac9d75e5a5dd8a98ce0504f5d60f8fd6257b783b39f7740544",
+    "device_name": "NVIDIA A100-PCIE-40GB",
+    "cuda_runtime": "12.8",
+    "tf32": false,
+    "vs_target": {
+      "mismatched_pixels": 412461,
+      "mismatched_frames": 600,
+      "max_mismatches_per_frame": 986
+    }
+  },
+  "cross_device": {
+    "mismatched_pixels": 0,
+    "mismatched_frames": 0,
+    "max_mismatches_per_frame": 0
+  },
+  "bit_exact": true,
+  "timing": "One decode per device, in-memory ZIP through host labels, excluding hashing and comparison.",
+  "limitations": "No RGB output, PoseNet, SegNet or runner time certification.",
+  "target_sha256": "780899715a842210e190da411b157136190c29d50928e944d8b92b051ddfc0f3"
+}
