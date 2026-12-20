@@ -1,0 +1,38 @@
+{
+  "loader": "av-cuda",
+  "device": "NVIDIA A100-PCIE-40GB",
+  "torch": "2.11.0+cu128",
+  "cuda": "12.8",
+  "tf32": false,
+  "versions": {
+    "av": "17.0.0",
+    "torchvision": "0.26.0+cu128",
+    "timm": "1.0.22",
+    "segmentation-models-pytorch": "0.5.0",
+    "numpy": "2.5.5"
+  },
+  "elapsed_s": 36.67633195174858,
+  "maps": [
+    600,
+    384,
+    512
+  ],
+  "pose": [
+    600,
+    6
+  ],
+  "class_counts": [
+    27407045,
+    690640,
+    58413281,
+    1460325,
+    29993509
+  ],
+  "sha256": {
+    "0.mkv": "2611f5f3e186f3529777749f97bd4cce3a208d6b3559e137bd45d256980d2fa9",
+    "posenet.safetensors": "0f3a0874c5c387f990d7b88bd1d7e1f6de35d98b45f2a289989db2c77b9b6576",
+    "segnet.safetensors": "68956e328d4c5d875389a1a444870e6bac1c052c9986123827af95c07c6991b6",
+    "maps.npy": "8c48c9701cba13839359171dfb1790107f864f079e2590f41a7cac14e2d5243a",
+    "pose.npy": "1d160517edeedd0891b37624adcfd1f487a6e3ee5a85f58bcc1e2a8919321164"
+  }
+}
