@@ -1,7 +1,9 @@
 """Unit tests for codec.even_frames and codec.writer."""
 from __future__ import annotations
 
+import json
 import os
+import struct
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,6 +12,8 @@ import numpy as np
 import torch
 
 from codec.even_frames import (
+    EVEN_WEIGHTS_MAGIC,
+    EVEN_WEIGHTS_VERSION,
     EvenFrameGenerator,
     build_analytic_basis,
     load_even_weights,
@@ -45,9 +49,16 @@ class TestEvenFrames(unittest.TestCase):
         self.assertEqual(tuple(b_zero.shape), (0, 24, 32))
 
     def test_forward_shape_range_and_determinism_384x512(self) -> None:
-        model = EvenFrameGenerator(hidden=24, num_basis=12, code_dim=18, use_conv=True).eval()
+        model = EvenFrameGenerator().eval()
+        self.assertEqual(model.hidden, 32)
+        self.assertEqual(model.num_basis, 12)
+        self.assertEqual(model.code_dim, 8)
+        self.assertTrue(model.has_code_proj)
+        self.assertIsNotNone(model.code_proj)
+        self.assertEqual(tuple(model.code_proj.weight.shape), (18, 8))
+
         odd = torch.rand(1, 3, 384, 512) * 255.0
-        code = torch.randn(1, 18) * 0.5
+        code = torch.randn(1, 8) * 0.5
         with torch.no_grad():
             out1 = model(odd, code)
             out2 = model(odd, code)
@@ -57,11 +68,12 @@ class TestEvenFrames(unittest.TestCase):
         self.assertTrue(torch.equal(out1, out2))
 
         n_params = sum(p.numel() for p in model.parameters())
-        self.assertGreater(n_params, 2000)
-        self.assertLess(n_params, 12000)
+        self.assertGreater(n_params, 8000)
+        self.assertLess(n_params, 16000)
 
     def test_forward_basis_only_mode(self) -> None:
         model = EvenFrameGenerator(hidden=24, num_basis=12, code_dim=18, use_conv=False).eval()
+        self.assertFalse(model.has_code_proj)
         self.assertEqual(sum(p.numel() for p in model.parameters()), 0)
         odd = torch.full((2, 3, 48, 64), 120.0)
         code = torch.zeros(2, 18)
@@ -85,31 +97,104 @@ class TestEvenFrames(unittest.TestCase):
         self.assertGreater(float(code.grad[:, :6].abs().sum()), 0.0)
         self.assertGreater(float(code.grad[:, 6:18].abs().sum()), 0.0)
 
+    def test_gradients_flow_through_code_proj(self) -> None:
+        model = EvenFrameGenerator(hidden=16, num_basis=12, code_dim=8, use_conv=True)
+        self.assertTrue(model.has_code_proj)
+        odd = (torch.rand(2, 3, 48, 64) * 200.0 + 20.0).requires_grad_(True)
+        code = (torch.randn(2, 8) * 0.2).requires_grad_(True)
+        out = model(odd, code)
+        loss = (out - 128.0).pow(2).mean()
+        loss.backward()
+
+        self.assertIsNotNone(odd.grad)
+        self.assertIsNotNone(code.grad)
+        self.assertIsNotNone(model.code_proj.weight.grad)
+        self.assertIsNotNone(model.code_proj.bias.grad)
+        self.assertGreater(float(odd.grad.abs().sum()), 0.0)
+        self.assertGreater(float(code.grad.abs().sum()), 0.0)
+        self.assertGreater(float(model.code_proj.weight.grad.abs().sum()), 0.0)
+        self.assertGreater(float(model.code_proj.bias.grad.abs().sum()), 0.0)
+        self.assertTrue(torch.isfinite(model.code_proj.weight.grad).all())
+        self.assertTrue(torch.isfinite(model.code_proj.bias.grad).all())
+
     def test_pack_load_even_weights_roundtrip(self) -> None:
-        model = EvenFrameGenerator(hidden=24, num_basis=12, code_dim=18, use_conv=True).eval()
+        model = EvenFrameGenerator(hidden=32, num_basis=12, code_dim=8, use_conv=True).eval()
         odd = torch.rand(2, 3, 48, 64) * 255.0
-        code = torch.randn(2, 18) * 0.3
+        code = torch.randn(2, 8) * 0.3
 
         with torch.no_grad():
             ref = model(odd, code)
 
-        for bits, max_mae in ((8, 2.0), (16, 0.05)):
+        for bits, max_mae in ((8, 3.0), (16, 0.05)):
             blob = pack_even_weights(model, bits=bits)
             loaded = load_even_weights(blob, device="cpu")
             self.assertEqual(loaded.config_dict(), model.config_dict())
+            self.assertTrue(loaded.has_code_proj)
             with torch.no_grad():
                 got = loaded(odd, code)
             mae = float((got - ref).abs().mean())
             self.assertLess(mae, max_mae, f"bits={bits} mae={mae}")
             if bits == 8:
-                self.assertLess(len(blob), 10_000)
+                self.assertLess(len(blob), 14_000)
 
         # Basis-only model round-trip.
         m_no = EvenFrameGenerator(hidden=24, num_basis=12, code_dim=18, use_conv=False).eval()
         blob_no = pack_even_weights(m_no, bits=8)
         loaded_no = load_even_weights(blob_no, device="cpu")
         self.assertFalse(loaded_no.use_conv)
+        self.assertFalse(loaded_no.has_code_proj)
         self.assertLess(len(blob_no), 512)
+
+    def test_load_v1_even_weights_without_has_code_proj(self) -> None:
+        model_v1 = EvenFrameGenerator(
+            hidden=16, num_basis=12, code_dim=18, use_conv=True, has_code_proj=False
+        ).eval()
+        blob = pack_even_weights(model_v1, bits=8)
+        version, bits, header_len = struct.unpack_from("<BBI", blob, 4)
+        header_end = 10 + header_len
+        header = json.loads(blob[10:header_end].decode("utf-8"))
+        # Strip has_code_proj to simulate an older v1 blob.
+        header["config"].pop("has_code_proj", None)
+        header_bytes = json.dumps(header, separators=(",", ":"), sort_keys=True).encode("utf-8")
+        v1_blob = (
+            EVEN_WEIGHTS_MAGIC
+            + struct.pack("<BBI", EVEN_WEIGHTS_VERSION, bits, len(header_bytes))
+            + header_bytes
+            + blob[header_end:]
+        )
+        loaded = load_even_weights(v1_blob, device="cpu")
+        self.assertFalse(loaded.has_code_proj)
+        self.assertEqual(loaded.code_dim, 18)
+
+    def test_quantize_pack_unpack_pose_codes_10_and_12_bits(self) -> None:
+        t = np.linspace(0.0, 4.0, 600, dtype=np.float32)[:, None]
+        smooth = np.sin(t + np.arange(8, dtype=np.float32)[None, :] * 0.35) * 3.0
+        explicit_scales = (np.linspace(0.002, 0.01, 8)).astype(np.float32)
+
+        for bits in (10, 12):
+            qmax = (1 << (bits - 1)) - 1
+            # Auto scales.
+            q_auto, s_auto = quantize_pose_codes(smooth, bits=bits)
+            self.assertEqual(q_auto.dtype, np.int16)
+            self.assertLessEqual(int(np.max(np.abs(q_auto))), qmax)
+            blob_auto = pack_pose_codes(q_auto, s_auto)
+            rt_auto = unpack_pose_codes(blob_auto)
+            np.testing.assert_allclose(rt_auto, q_auto.astype(np.float32) * s_auto[None, :], rtol=1e-6, atol=1e-6)
+            self.assertLess(len(blob_auto), q_auto.nbytes)
+
+            # Explicit scales grid (with deliberate out-of-range sample to verify clamping).
+            codes_ext = smooth.copy()
+            codes_ext[0, 0] = 1e4
+            codes_ext[1, 0] = -1e4
+            q_exp, s_exp = quantize_pose_codes(codes_ext, bits=bits, scales=explicit_scales)
+            self.assertEqual(q_exp.dtype, np.int16)
+            np.testing.assert_array_equal(s_exp, explicit_scales)
+            self.assertEqual(int(q_exp[0, 0]), qmax)
+            self.assertEqual(int(q_exp[1, 0]), -qmax)
+            self.assertLessEqual(int(np.max(np.abs(q_exp))), qmax)
+            blob_exp = pack_pose_codes(q_exp, s_exp)
+            rt_exp = unpack_pose_codes(blob_exp)
+            np.testing.assert_allclose(rt_exp, q_exp.astype(np.float32) * explicit_scales[None, :], rtol=1e-6, atol=1e-6)
 
     def test_pack_unpack_pose_codes_int8_and_int16(self) -> None:
         n, d = 64, 18
