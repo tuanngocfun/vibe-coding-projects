@@ -2,6 +2,8 @@
 
 **Best local semantic codec · `semantic_v2_rdo` = 0.67789 on the public clip (193,411 bytes, printed `0.68`).** That is **4.82× better** than the best local HEVC control (`grid` CRF 26 = `3.26643`, 1,228,672 B) and **6.55× better** than the CPU baseline (`4.44069`, printed `4.44`). The semantic decoder under [`submissions/semantic_v1/`](submissions/semantic_v1/) is a self-contained, deterministic, pure-integer-entropy prototype evaluated in a clean decoder-only staging directory without `videos/`, `models/`, or precompiled `.so` files.
 
+**Writeup & showcase:** [Technical report (`writeup/README.md`)](./writeup/README.md) · [Interactive report (`writeup/index.html`)](./writeup/index.html) · [Video script (`writeup/VIDEO_SCRIPT.md`)](./writeup/VIDEO_SCRIPT.md)
+
 [Run instructions and job log](docs/runs.md) · [Semantic experiments](docs/semantic.md) · [Entry checklist](docs/rules.md) · [Saved measurements](results/)
 
 ## Semantic codec progression
