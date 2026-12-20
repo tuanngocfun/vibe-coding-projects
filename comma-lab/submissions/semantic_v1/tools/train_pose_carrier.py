@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Two-stage deterministic trainer for the EvenFrameGenerator pose carrier.
+"""Two-stage deterministic trainer for the EvenFrameGenerator pose carrier (v2).
 
-Stage 1: Jointly optimize EvenFrameGenerator weights + per-pair pose codes
-         against frozen PoseNet on (even_k, odd_k) pairs using exact precomputed
-         odd frames rendered from maps.npy via the frozen SemanticRenderer.
+Stage 1: Smooth bijective conditioning — train EvenFrameGenerator weights on fixed
+         standardized pose codes (no free unconstrained codes) against frozen
+         PoseNet using exact precomputed odd frames rendered from maps.npy.
 Stage 2: Quantize & reload EvenFrameGenerator (pack_even_weights -> load_even_weights),
-         freeze weights, and optimize per-pair codes with int8/int16 quantization STE
-         through bilinear_roundtrip_ste. Finally quantize codes, delta-encode with lzma,
-         and evaluate ALL pairs through actual dither_to_raw -> PoseNet.
+         freeze weights, and steer per-pair codes with generous headroom scale and
+         quantization STE through bilinear_roundtrip_ste, followed by adaptive
+         outlier polish on the worst pairs. Finally quantize on the exact same
+         scale grid, delta-encode with lzma, and evaluate ALL pairs through actual
+         dither_to_raw -> PoseNet.
 """
 from __future__ import annotations
 
@@ -181,21 +183,24 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--renderer-weights", type=Path, required=True, help="Path to packed renderer weights .bin")
     parser.add_argument("--pose", type=Path, required=True, help="Path to pose.npy (N, 6) or (N, 12) float32")
     parser.add_argument("--out-dir", type=Path, required=True, help="Output directory for even_weights.bin, pose_codes.bin, pose_meta.json")
-    parser.add_argument("--hidden", type=int, default=24)
+    parser.add_argument("--hidden", type=int, default=32)
     parser.add_argument("--num-basis", type=int, default=12)
-    parser.add_argument("--code-dim", type=int, default=None, help="Defaults to 6 + num_basis")
+    parser.add_argument("--code-dim", type=int, default=8)
     parser.add_argument("--no-conv", action="store_true", help="Disable FiLM ConvNet residual")
-    parser.add_argument("--warp-scale", type=float, default=0.06)
-    parser.add_argument("--basis-scale", type=float, default=20.0)
-    parser.add_argument("--residual-scale", type=float, default=48.0)
-    parser.add_argument("--stage1-steps", type=int, default=1200)
-    parser.add_argument("--stage2-iters", type=int, default=250)
-    parser.add_argument("--batch-size", type=int, default=16)
+    parser.add_argument("--warp-scale", type=float, default=0.12)
+    parser.add_argument("--basis-scale", type=float, default=32.0)
+    parser.add_argument("--residual-scale", type=float, default=64.0)
+    parser.add_argument("--stage1-steps", type=int, default=1500)
+    parser.add_argument("--stage2-iters", type=int, default=180)
+    parser.add_argument("--polish-top", type=int, default=64, help="Number of worst pairs to polish after Stage 2")
+    parser.add_argument("--polish-iters", type=int, default=300, help="Extra steering iters on worst outlier pairs")
+    parser.add_argument("--code-l2", type=float, default=1e-5, help="L2 anchor regularization weight toward norm_pose in Stage 2")
+    parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--stage1-lr-net", type=float, default=3e-3)
-    parser.add_argument("--stage1-lr-code", type=float, default=2e-2)
+    parser.add_argument("--stage1-lr-code", type=float, default=2e-2, help="Unused in v2 (Stage 1 uses fixed standardized pose)")
     parser.add_argument("--stage2-lr-code", type=float, default=2e-2)
     parser.add_argument("--bits", type=int, choices=[8, 16], default=8, help="Weight quantization bit depth")
-    parser.add_argument("--code-bits", type=int, choices=[8, 16], default=8, help="Per-pair pose code quantization bit depth")
+    parser.add_argument("--code-bits", type=int, choices=[8, 10, 12, 16], default=12, help="Per-pair pose code quantization bit depth")
     parser.add_argument("--seed", type=int, default=1234)
     parser.add_argument("--device", type=str, default=None, help="cuda or cpu (default: auto)")
     return parser.parse_args()
@@ -208,7 +213,7 @@ def main() -> None:
 
     device_str = args.device if args.device is not None else ("cuda" if torch.cuda.is_available() else "cpu")
     device = torch.device(device_str)
-    code_dim = args.code_dim if args.code_dim is not None else (6 + args.num_basis)
+    code_dim = int(args.code_dim)
 
     maps = np.load(args.maps)
     if maps.ndim != 3:
@@ -220,7 +225,8 @@ def main() -> None:
     n_pairs = maps.shape[0]
 
     print(f"[pose] device={device} pairs={n_pairs} hidden={args.hidden} num_basis={args.num_basis} "
-          f"code_dim={code_dim} use_conv={not args.no_conv} bits={args.bits} code_bits={args.code_bits}",
+          f"code_dim={code_dim} use_conv={not args.no_conv} bits={args.bits} code_bits={args.code_bits} "
+          f"polish_top={args.polish_top} polish_iters={args.polish_iters} code_l2={args.code_l2}",
           flush=True)
 
     renderer_blob = args.renderer_weights.read_bytes()
@@ -239,8 +245,9 @@ def main() -> None:
 
     pose_mean = pose.mean(axis=0, keepdims=True)
     pose_std = np.maximum(pose.std(axis=0, keepdims=True), 1e-6)
-    init_codes = np.zeros((n_pairs, code_dim), dtype=np.float32)
-    init_codes[:, :6] = np.clip((pose - pose_mean) / pose_std, -3.0, 3.0) * 0.25
+    norm_pose_np = np.zeros((n_pairs, code_dim), dtype=np.float32)
+    copy_dims = min(6, code_dim)
+    norm_pose_np[:, :copy_dims] = np.clip((pose[:, :copy_dims] - pose_mean[:, :copy_dims]) / pose_std[:, :copy_dims], -4.0, 4.0)
 
     model = EvenFrameGenerator(
         hidden=args.hidden,
@@ -252,47 +259,49 @@ def main() -> None:
         residual_scale=args.residual_scale,
     ).to(device)
     num_params = sum(p.numel() for p in model.parameters())
-    print(f"[pose] EvenFrameGenerator params={num_params}", flush=True)
+    print(f"[pose] EvenFrameGenerator params={num_params} has_code_proj={model.has_code_proj}", flush=True)
 
-    codes = torch.nn.Parameter(torch.from_numpy(init_codes).to(device))
+    norm_pose_t = torch.from_numpy(norm_pose_np).to(device)
     pose_t = torch.from_numpy(pose).to(device)
 
-    # ---------------- Stage 1: Joint training ----------------
-    param_groups = [{"params": [codes], "lr": args.stage1_lr_code}]
-    if num_params > 0:
-        param_groups.append({"params": list(model.parameters()), "lr": args.stage1_lr_net})
-    opt1 = torch.optim.Adam(param_groups)
-    sched1 = torch.optim.lr_scheduler.CosineAnnealingLR(opt1, T_max=max(1, args.stage1_steps))
-
+    # ---------------- Stage 1: Smooth bijective conditioning (fixed standardized pose) ----------------
+    ste_steps = min(500, args.stage1_steps // 2)
+    ste_start = args.stage1_steps - ste_steps
     rng = np.random.default_rng(args.seed)
-    half_steps = args.stage1_steps // 2
-    model.train()
 
-    for step in range(1, args.stage1_steps + 1):
-        idx_np = rng.integers(0, n_pairs, size=min(args.batch_size, n_pairs))
-        idx = torch.from_numpy(idx_np).to(device=device, dtype=torch.long)
+    if num_params > 0 and args.stage1_steps > 0:
+        opt1 = torch.optim.AdamW(list(model.parameters()), lr=args.stage1_lr_net)
+        sched1 = torch.optim.lr_scheduler.CosineAnnealingLR(opt1, T_max=max(1, args.stage1_steps))
+        model.train()
 
-        odd_b = odd_all_cpu[idx_np].to(device=device, dtype=torch.float32)
-        c_b = codes[idx]
-        tgt_b = pose_t[idx]
+        for step in range(1, args.stage1_steps + 1):
+            idx_np = rng.integers(0, n_pairs, size=min(args.batch_size, n_pairs))
+            idx = torch.from_numpy(idx_np).to(device=device, dtype=torch.long)
 
-        even_b = model(odd_b, c_b)
-        odd_eval_b = odd_b
-        if step > half_steps:
-            even_b = bilinear_roundtrip_ste(even_b)
-            odd_eval_b = bilinear_roundtrip_ste(odd_b)
+            odd_b = odd_all_cpu[idx_np].to(device=device, dtype=torch.float32)
+            c_b = norm_pose_t[idx]
+            tgt_b = pose_t[idx]
 
-        pred_b = posenet_forward_384(posenet, even_b, odd_eval_b)
-        loss = F.mse_loss(pred_b, tgt_b)
+            even_b = model(odd_b, c_b)
+            odd_eval_b = odd_b
+            use_ste = step > ste_start
+            if use_ste:
+                even_b = bilinear_roundtrip_ste(even_b)
+                odd_eval_b = bilinear_roundtrip_ste(odd_b)
 
-        opt1.zero_grad(set_to_none=True)
-        loss.backward()
-        opt1.step()
-        sched1.step()
+            pred_b = posenet_forward_384(posenet, even_b, odd_eval_b)
+            loss = F.mse_loss(pred_b, tgt_b)
 
-        if step == 1 or step % 200 == 0 or step == args.stage1_steps:
-            print(f"[stage1] step {step:4d}/{args.stage1_steps} mse={loss.item():.6e} "
-                  f"ste={int(step > half_steps)}", flush=True)
+            opt1.zero_grad(set_to_none=True)
+            loss.backward()
+            opt1.step()
+            sched1.step()
+
+            if step == 1 or step % 200 == 0 or step == args.stage1_steps:
+                print(f"[stage1] step {step:4d}/{args.stage1_steps} mse={loss.item():.6e} "
+                      f"ste={int(use_ste)}", flush=True)
+    else:
+        print(f"[stage1] skipped (num_params={num_params}, stage1_steps={args.stage1_steps})", flush=True)
 
     # Pack & reload quantized EvenFrameGenerator weights for Stage 2.
     even_blob = pack_even_weights(model, bits=args.bits)
@@ -300,49 +309,138 @@ def main() -> None:
     model_q.eval().requires_grad_(False)
     print(f"[pose] packed even_weights.bin = {len(even_blob)} bytes (bits={args.bits})", flush=True)
 
-    # ---------------- Stage 2: Per-pair steering with code quant STE ----------------
+    # ---------------- Stage 2: High-precision per-pair steering ----------------
     qmax = (1 << (args.code_bits - 1)) - 1
-    codes_s2_np = np.empty((n_pairs, code_dim), dtype=np.float32)
+    fixed_scale_np = (
+        2.5 * np.maximum(np.abs(norm_pose_np).max(axis=0), 1.0).astype(np.float32) / float(qmax)
+    ).astype(np.float32)
+    fixed_scale_t = torch.from_numpy(fixed_scale_np).to(device=device, dtype=torch.float32)
+    clamp_limit_t = fixed_scale_t * float(qmax)
 
-    with torch.no_grad():
-        init_scale = codes.detach().abs().amax(dim=0).clamp(min=1e-4) / float(qmax)
+    codes_s2_np = norm_pose_np.copy()
 
-    print(f"[stage2] steering {n_pairs} pairs ({args.stage2_iters} iters/batch, code_bits={args.code_bits})...",
-          flush=True)
+    print(f"[stage2] steering {n_pairs} pairs ({args.stage2_iters} iters/batch, "
+          f"code_bits={args.code_bits}, qmax={qmax})...", flush=True)
     for start in range(0, n_pairs, args.batch_size):
         end = min(n_pairs, start + args.batch_size)
         odd_b = odd_all_cpu[start:end].to(device=device, dtype=torch.float32)
         tgt_b = pose_t[start:end]
-        c_b = torch.nn.Parameter(codes.detach()[start:end].clone())
+        anchor_b = norm_pose_t[start:end]
+        c_b = torch.nn.Parameter(anchor_b.clone())
         opt2 = torch.optim.Adam([c_b], lr=args.stage2_lr_code)
         sched2 = torch.optim.lr_scheduler.CosineAnnealingLR(opt2, T_max=max(1, args.stage2_iters))
-        scale_b = init_scale.clone()
         odd_dith_b = bilinear_roundtrip_ste(odd_b).detach()
 
+        last_mse = 0.0
         for it in range(1, args.stage2_iters + 1):
-            c_q = quant_ste(c_b, scale_b, qmax)
+            c_q = quant_ste(c_b, fixed_scale_t, qmax)
             even_b = bilinear_roundtrip_ste(model_q(odd_b, c_q))
             pred_b = posenet_forward_384(posenet, even_b, odd_dith_b)
-            loss = F.mse_loss(pred_b, tgt_b)
+            mse_loss = F.mse_loss(pred_b, tgt_b)
+            reg_loss = F.mse_loss(c_b, anchor_b)
+            loss = mse_loss + args.code_l2 * reg_loss
 
             opt2.zero_grad(set_to_none=True)
             loss.backward()
             opt2.step()
             with torch.no_grad():
-                c_b.clamp_(-scale_b * qmax, scale_b * qmax)
+                c_b.clamp_(-clamp_limit_t, clamp_limit_t)
             sched2.step()
+            last_mse = float(mse_loss.item())
 
         codes_s2_np[start:end] = c_b.detach().cpu().numpy().astype(np.float32)
         if start == 0 or end == n_pairs or ((start // args.batch_size) + 1) % 10 == 0:
-            print(f"[stage2] pairs {start:3d}..{end:3d}/{n_pairs} last_mse={loss.item():.6e}", flush=True)
+            print(f"[stage2] pairs {start:3d}..{end:3d}/{n_pairs} last_mse={last_mse:.6e}", flush=True)
 
-    # Exact quantization + delta-coding + lzma round-trip.
-    codes_q, scales = quantize_pose_codes(codes_s2_np, bits=args.code_bits)
+    # ---------------- Adaptive outlier polish ----------------
+    codes_q_pre, _ = quantize_pose_codes(codes_s2_np, bits=args.code_bits, scales=fixed_scale_np)
+    codes_deq_pre = (codes_q_pre.astype(np.float32) * fixed_scale_np[None, :]).copy()
+    pre_polish_mse, pre_preds = eval_exact_dither_posenet(
+        model=model_q,
+        posenet=posenet,
+        odd_raw_src=odd_all_cpu,
+        codes_f32=codes_deq_pre,
+        target_pose=pose,
+        batch_size=args.batch_size,
+        device=device,
+    )
+    pre_per_pair_mse = np.mean((pre_preds - pose) ** 2, axis=1, dtype=np.float64)
+    print(f"[stage2] pre-polish exact mse={pre_polish_mse:.6e} "
+          f"p50={np.percentile(pre_per_pair_mse, 50):.6e} "
+          f"p90={np.percentile(pre_per_pair_mse, 90):.6e} "
+          f"p99={np.percentile(pre_per_pair_mse, 99):.6e} "
+          f"max={np.max(pre_per_pair_mse):.6e}", flush=True)
+
+    top_k = min(max(0, int(args.polish_top)), n_pairs)
+    if top_k > 0 and args.polish_iters > 0:
+        worst_idx = np.argsort(pre_per_pair_mse)[::-1][:top_k]
+        polish_lr = args.stage2_lr_code * 0.5
+        polish_bs = max(1, min(args.batch_size, top_k))
+        print(f"[polish] polishing worst {top_k} pairs ({args.polish_iters} iters, lr={polish_lr:.4g}, bs={polish_bs})...",
+              flush=True)
+        for p_start in range(0, top_k, polish_bs):
+            p_end = min(top_k, p_start + polish_bs)
+            b_idx_np = worst_idx[p_start:p_end]
+            b_idx_t = torch.from_numpy(b_idx_np.copy()).to(device=device, dtype=torch.long)
+
+            odd_b = odd_all_cpu[b_idx_np].to(device=device, dtype=torch.float32)
+            tgt_b = pose_t[b_idx_t]
+            anchor_b = norm_pose_t[b_idx_t]
+            init_c = torch.from_numpy(codes_s2_np[b_idx_np]).to(device=device, dtype=torch.float32)
+            c_b = torch.nn.Parameter(init_c.clone())
+
+            opt_p = torch.optim.Adam([c_b], lr=polish_lr)
+            sched_p = torch.optim.lr_scheduler.CosineAnnealingLR(opt_p, T_max=max(1, args.polish_iters))
+            odd_dith_b = bilinear_roundtrip_ste(odd_b).detach()
+
+            best_c = init_c.clone()
+            with torch.no_grad():
+                c_q0 = quant_ste(c_b, fixed_scale_t, qmax)
+                pred0 = posenet_forward_384(posenet, bilinear_roundtrip_ste(model_q(odd_b, c_q0)), odd_dith_b)
+                best_pair_mse = (pred0 - tgt_b).pow(2).mean(dim=1)
+
+            for it in range(1, args.polish_iters + 1):
+                c_q = quant_ste(c_b, fixed_scale_t, qmax)
+                even_b = bilinear_roundtrip_ste(model_q(odd_b, c_q))
+                pred_b = posenet_forward_384(posenet, even_b, odd_dith_b)
+                pair_mse = (pred_b - tgt_b).pow(2).mean(dim=1)
+                loss = pair_mse.mean() + args.code_l2 * F.mse_loss(c_b, anchor_b)
+
+                with torch.no_grad():
+                    improved = pair_mse < best_pair_mse
+                    if improved.any():
+                        best_pair_mse = torch.where(improved, pair_mse, best_pair_mse)
+                        best_c[improved] = c_b[improved]
+
+                opt_p.zero_grad(set_to_none=True)
+                loss.backward()
+                opt_p.step()
+                with torch.no_grad():
+                    c_b.clamp_(-clamp_limit_t, clamp_limit_t)
+                sched_p.step()
+
+            # Check final step as well.
+            with torch.no_grad():
+                c_q_f = quant_ste(c_b, fixed_scale_t, qmax)
+                pred_f = posenet_forward_384(posenet, bilinear_roundtrip_ste(model_q(odd_b, c_q_f)), odd_dith_b)
+                pair_mse_f = (pred_f - tgt_b).pow(2).mean(dim=1)
+                improved_f = pair_mse_f < best_pair_mse
+                if improved_f.any():
+                    best_c[improved_f] = c_b[improved_f]
+                    best_pair_mse = torch.where(improved_f, pair_mse_f, best_pair_mse)
+
+            codes_s2_np[b_idx_np] = best_c.detach().cpu().numpy().astype(np.float32)
+            print(f"[polish] chunk {p_start:3d}..{p_end:3d}/{top_k} mean_ste_mse={float(best_pair_mse.mean()):.6e} "
+                  f"max_ste_mse={float(best_pair_mse.max()):.6e}", flush=True)
+
+    # Exact quantization on the shared fixed_scale grid + delta-coding + lzma round-trip.
+    codes_q, scales = quantize_pose_codes(codes_s2_np, bits=args.code_bits, scales=fixed_scale_np)
+    clamp_hits = int(np.sum(np.abs(codes_q.astype(np.int32)) >= qmax))
     pose_blob = pack_pose_codes(codes_q, scales)
     codes_rt = unpack_pose_codes(pose_blob)
 
     print("[pose] running exact dither_to_raw -> PoseNet evaluation on all pairs...", flush=True)
-    pose_mse, _ = eval_exact_dither_posenet(
+    pose_mse, preds = eval_exact_dither_posenet(
         model=model_q,
         posenet=posenet,
         odd_raw_src=odd_all_cpu,
@@ -351,7 +449,16 @@ def main() -> None:
         batch_size=args.batch_size,
         device=device,
     )
+    per_pair_mse = np.mean((preds - pose) ** 2, axis=1, dtype=np.float64)
+    pose_p50 = float(np.percentile(per_pair_mse, 50))
+    pose_p90 = float(np.percentile(per_pair_mse, 90))
+    pose_p99 = float(np.percentile(per_pair_mse, 99))
+    pose_max = float(np.max(per_pair_mse))
     pose_term = math.sqrt(10.0 * pose_mse)
+
+    print(f"[pose] exact final mse={pose_mse:.6e} term={pose_term:.6f} "
+          f"p50={pose_p50:.6e} p90={pose_p90:.6e} p99={pose_p99:.6e} max={pose_max:.6e} "
+          f"clamp_hits={clamp_hits}", flush=True)
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
     (args.out_dir / "even_weights.bin").write_bytes(even_blob)
@@ -363,6 +470,7 @@ def main() -> None:
         "hidden": int(args.hidden),
         "num_basis": int(args.num_basis),
         "code_dim": int(code_dim),
+        "has_code_proj": bool(model_q.has_code_proj),
         "use_conv": bool(not args.no_conv),
         "warp_scale": float(args.warp_scale),
         "basis_scale": float(args.basis_scale),
@@ -372,13 +480,22 @@ def main() -> None:
         "code_bits": int(args.code_bits),
         "stage1_steps": int(args.stage1_steps),
         "stage2_iters": int(args.stage2_iters),
+        "polish_top": int(top_k),
+        "polish_iters": int(args.polish_iters),
+        "code_l2": float(args.code_l2),
         "batch_size": int(args.batch_size),
         "seed": int(args.seed),
         "device": str(device),
         "even_weights_bytes": len(even_blob),
         "pose_codes_bytes": len(pose_blob),
         "total_pose_bytes": len(even_blob) + len(pose_blob),
+        "clamp_hits": int(clamp_hits),
+        "pre_polish_pose_mse": float(pre_polish_mse),
         "pose_mse": pose_mse,
+        "pose_p50": pose_p50,
+        "pose_p90": pose_p90,
+        "pose_p99": pose_p99,
+        "pose_max": pose_max,
         "pose_term": pose_term,
         "elapsed_seconds": elapsed_s,
     }
