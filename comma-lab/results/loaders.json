@@ -1,0 +1,9 @@
+{
+  "loaders": [
+    "dali",
+    "av-cuda"
+  ],
+  "different_labels": 20672,
+  "label_fraction": 0.00017523871527777777,
+  "pose_mse": 0.00014061113489880557
+}
