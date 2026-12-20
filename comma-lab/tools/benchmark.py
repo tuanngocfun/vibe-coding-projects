@@ -17,8 +17,8 @@ def variant(text, profile):
     if profile == 'gop16':
         replaces = [('-g 1 -bf 0', '-g 16 -bf 0'),
                     ('keyint=1:min-keyint=1:', 'keyint=16:min-keyint=16:')]
-    elif profile in ('grid', 'grid30'):
-        crf = 26 if profile == 'grid' else 30
+    elif profile in ('grid', 'grid28', 'grid30'):
+        crf = 26 if profile == 'grid' else int(profile[-2:])
         replaces = [('trunc(iw*0.45/2)*2:trunc(ih*0.45/2)*2', '512:384'),
                     ('ultrafast -crf 30', f'slow -crf {crf}'),
                     ('-g 1 -bf 0', '-g 120 -bf 3'),
@@ -106,7 +106,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--repo', type=Path, required=True)
     parser.add_argument('--out', type=Path, required=True)
-    parser.add_argument('--profile', choices=['gop16', 'grid', 'grid30'], required=True)
+    parser.add_argument('--profile', choices=['gop16', 'grid', 'grid28', 'grid30'], required=True)
     parser.add_argument('--replay', type=Path, help='Existing trusted archive for the selected profile')
     parser.add_argument('--device', choices=['cpu', 'cuda'], default='cuda')
     run(parser.parse_args())
