@@ -1,0 +1,23 @@
+{
+  "profile": "gop16",
+  "device": "cuda",
+  "pairs": 600,
+  "frame_types": {
+    "I": 75,
+    "P": 1125
+  },
+  "resolution": {
+    "width": 522,
+    "height": 392
+  },
+  "encode_seconds": null,
+  "evaluate_seconds": 48.46061240602285,
+  "raw_bytes": 3662409600,
+  "raw_sha256": "8de48fcec95e64956d59834586777a7e6b9bac1a1739d5a6b0b79a6887bf0d5a",
+  "archive_bytes": 737999,
+  "original_bytes": 37545489,
+  "archive_sha256": "e6502b5b11d3d8b1397a029c8c9112a9ba0ee91591c42ca0880fc2ea2dc96689",
+  "pose": 0.46976197,
+  "seg": 0.01050737,
+  "score_from_printed": 3.709539535630173
+}
