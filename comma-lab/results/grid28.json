@@ -1,0 +1,24 @@
+{
+  "profile": "grid28",
+  "device": "cuda",
+  "pairs": 600,
+  "frame_types": {
+    "I": 10,
+    "B": 870,
+    "P": 320
+  },
+  "resolution": {
+    "width": 512,
+    "height": 384
+  },
+  "encode_seconds": 25.747152088209987,
+  "evaluate_seconds": 53.185103106778115,
+  "raw_bytes": 3662409600,
+  "raw_sha256": "06f365064a76d643e3484c5019ad3873f59146999c6dcdba2fd9da8f9153d9e2",
+  "archive_bytes": 821703,
+  "original_bytes": 37545489,
+  "archive_sha256": "ab96eaf142a6363e7c0cd6f1623757f94d382a30c27570c872992eab49a907dd",
+  "pose": 0.46410623,
+  "seg": 0.00679581,
+  "score_from_printed": 3.3810317882966845
+}
