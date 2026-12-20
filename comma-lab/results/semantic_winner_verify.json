@@ -1,0 +1,96 @@
+{
+  "verification_passed": true,
+  "slurm_job_id": "3767",
+  "hostname": "gpu-a240",
+  "archive_path": "/data/ngocnt/comma_v2_work/runs/semantic_v2_rdo/archive.zip",
+  "archive_members": [
+    "payload.bin"
+  ],
+  "archive_bytes": 193411,
+  "expected_archive_bytes": 193411,
+  "archive_bytes_match": true,
+  "archive_sha256": "92222ccc67c1e5a7129ccb24c1c81cfe5c8c9d090e070f79843f6e5fefe26576",
+  "expected_archive_sha256": "92222ccc67c1e5a7129ccb24c1c81cfe5c8c9d090e070f79843f6e5fefe26576",
+  "archive_sha256_match": true,
+  "clean_stage_dir": "/data/ngocnt/comma_v2_work/tmp/clean_verify",
+  "staged_files_before_run": [
+    "__init__.py",
+    "codec/__init__.py",
+    "codec/archive.py",
+    "codec/dither.py",
+    "codec/even_frames.py",
+    "codec/map_coder.c",
+    "codec/map_coder.py",
+    "codec/renderer.py",
+    "codec/writer.py",
+    "inflate.py",
+    "inflate.sh"
+  ],
+  "staged_files_after_run": [
+    "__init__.py",
+    "archive/payload.bin",
+    "codec/__init__.py",
+    "codec/archive.py",
+    "codec/dither.py",
+    "codec/even_frames.py",
+    "codec/libmap_coder.so",
+    "codec/map_coder.c",
+    "codec/map_coder.py",
+    "codec/renderer.py",
+    "codec/writer.py",
+    "inflate.py",
+    "inflate.sh",
+    "videos.txt"
+  ],
+  "no_forbidden_dirs": true,
+  "no_precompiled_so_at_stage": true,
+  "compiled_so_during_run": true,
+  "clean_stage_removed": true,
+  "inflate_device": "cuda:0",
+  "inflate_wall_seconds": 38.9152,
+  "inflate_seconds": 36.17,
+  "raw_bytes": 3662409600,
+  "expected_raw_bytes": 3662409600,
+  "raw_bytes_match": true,
+  "raw_sha256": "7716924225c5b3a63ba62d93c1b754b400f13028a5753d46df272a555780a4c2",
+  "expected_raw_sha256": "7716924225c5b3a63ba62d93c1b754b400f13028a5753d46df272a555780a4c2",
+  "raw_sha256_match": true,
+  "decoded_maps_sha256_gpu": "84ccbe8b8583d57605a7fa2aad005234219b0c6749af8020b4e81e829408bb40",
+  "expected_decoded_maps_sha256": "84ccbe8b8583d57605a7fa2aad005234219b0c6749af8020b4e81e829408bb40",
+  "decoded_maps_sha256_gpu_match": true,
+  "cpu_only_check": {
+    "cuda_visible_devices": "",
+    "section_names": [
+      "even_weights",
+      "maps",
+      "pose_codes",
+      "renderer"
+    ],
+    "section_sizes": {
+      "even_weights": 10580,
+      "maps": 170717,
+      "pose_codes": 6328,
+      "renderer": 5817
+    },
+    "payload_sha256": "0e0895817603c46c13f0748c579d564fb515381c4f2e154d2a8b68e97e123d7c",
+    "cpu_decoded_maps_shape": [
+      600,
+      384,
+      512
+    ],
+    "cpu_decoded_maps_dtype": "uint8",
+    "cpu_decoded_maps_sha256": "84ccbe8b8583d57605a7fa2aad005234219b0c6749af8020b4e81e829408bb40",
+    "ref_maps_shape": [
+      600,
+      384,
+      512
+    ],
+    "ref_maps_dtype": "uint8",
+    "ref_maps_sha256": "84ccbe8b8583d57605a7fa2aad005234219b0c6749af8020b4e81e829408bb40",
+    "cpu_maps_array_equal_ref": true,
+    "cpu_decode_seconds": 12.675521238241345
+  },
+  "cpu_maps_matches_gpu": true,
+  "cpu_maps_matches_expected": true,
+  "cpu_maps_array_equal_ref": true
+}
