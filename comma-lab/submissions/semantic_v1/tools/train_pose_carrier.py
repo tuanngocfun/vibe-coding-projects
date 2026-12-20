@@ -380,8 +380,8 @@ def main() -> None:
               flush=True)
         for p_start in range(0, top_k, polish_bs):
             p_end = min(top_k, p_start + polish_bs)
-            b_idx_np = worst_idx[p_start:p_end]
-            b_idx_t = torch.from_numpy(b_idx_np.copy()).to(device=device, dtype=torch.long)
+            b_idx_np = np.ascontiguousarray(worst_idx[p_start:p_end])
+            b_idx_t = torch.from_numpy(b_idx_np).to(device=device, dtype=torch.long)
 
             odd_b = odd_all_cpu[b_idx_np].to(device=device, dtype=torch.float32)
             tgt_b = pose_t[b_idx_t]
