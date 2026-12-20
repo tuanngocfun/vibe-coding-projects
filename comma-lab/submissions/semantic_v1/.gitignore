@@ -1,0 +1,13 @@
+*.so
+*.o
+__pycache__/
+*.pyc
+archive.zip
+archive/
+inflated/
+report.txt
+*.npy
+*.pt
+*.pth
+*.raw
+*.bin
