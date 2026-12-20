@@ -8,7 +8,7 @@
 Run the automated setup script that handles everything:
 
 ```bash
-cd /home/ngocnt/threeD-web
+cd /path/to/vibe-coding-projects/harness-atlas
 bash setup.sh
 ```
 
@@ -57,7 +57,7 @@ pnpm --version  # Verify installation
 ### Step 3: Clean Install
 
 ```bash
-cd /home/ngocnt/threeD-web
+cd /path/to/vibe-coding-projects/harness-atlas
 rm -rf node_modules package-lock.json pnpm-lock.yaml .next
 pnpm install
 ```
@@ -78,7 +78,7 @@ pnpm run build       # Should build successfully
 Run the health check script to verify everything:
 
 ```bash
-cd /home/ngocnt/threeD-web
+cd /path/to/vibe-coding-projects/harness-atlas
 bash health-check.sh
 ```
 
@@ -392,7 +392,7 @@ bash setup.sh
 
 **Right now:**
 ```bash
-cd /home/ngocnt/threeD-web
+cd /path/to/vibe-coding-projects/harness-atlas
 bash setup.sh
 ```
 

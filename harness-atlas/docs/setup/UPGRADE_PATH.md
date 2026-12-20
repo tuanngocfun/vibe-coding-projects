@@ -76,7 +76,7 @@ pnpm --version
 ### 2. Clean install dependencies
 
 ```bash
-cd /home/ngocnt/threeD-web
+cd /path/to/vibe-coding-projects/harness-atlas
 
 # Remove old node_modules and lock files
 rm -rf node_modules package-lock.json

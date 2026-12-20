@@ -169,8 +169,8 @@ See [UPGRADE_PATH.md](docs/setup/UPGRADE_PATH.md) for detailed upgrade instructi
 ### Installation
 
 ```bash
-# Clone the repository
-cd /home/ngocnt/threeD-web
+# From the repository root
+cd harness-atlas
 
 # Install pnpm (if not already installed)
 corepack enable

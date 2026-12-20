@@ -1,0 +1,17 @@
+# Shared local build output and caches
+node_modules/
+.next/
+out/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+npm-debug.log*
+
+# Local configuration
+.env*
+!.env.example
+
+# Local agent working materials
+taste-skill/
+suggestions/

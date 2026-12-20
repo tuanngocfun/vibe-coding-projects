@@ -1,4 +1,5 @@
 #!/bin/bash
+cd "$(dirname "$0")" || exit 1
 # Run this to complete the setup
 
 echo "Completing installation..."
