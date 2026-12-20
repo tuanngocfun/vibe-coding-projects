@@ -207,7 +207,8 @@ def _cosine_lr(base_lr: float, min_lr: float, step: int, total_steps: int) -> fl
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Train compact SemanticRenderer for comma-lab semantic_v1.")
     p.add_argument("--repo", type=Path, required=True, help="Path to comma_video_compression_challenge repo.")
-    p.add_argument("--maps", type=Path, required=True, help="Path to maps.npy (N, 384, 512) uint8.")
+    p.add_argument("--maps", type=Path, required=True, help="Path to input maps.npy (N, 384, 512) uint8.")
+    p.add_argument("--target-maps", type=Path, default=None, help="Optional SegNet truth maps.npy (defaults to --maps).")
     p.add_argument("--out-dir", type=Path, required=True, help="Output directory for weights/meta/ckpt.")
     p.add_argument("--width", type=int, default=32, help="Hidden channel width (default: 32).")
     p.add_argument("--dilations", type=str, default="1,2,4", help="Comma-separated dilation rates (default: 1,2,4).")
@@ -236,9 +237,16 @@ def main() -> None:
     args.out_dir.mkdir(parents=True, exist_ok=True)
 
     maps_np = np.load(str(args.maps))
-    if maps_np.ndim != 3 or maps_np.shape[1:] != (384, 512):
-        raise ValueError(f"Expected maps shape (N, 384, 512), got {maps_np.shape}")
+    if maps_np.ndim != 3 or maps_np.shape[1:] != (384, 512) or maps_np.dtype != np.uint8 or int(maps_np.max()) > 4:
+        raise ValueError(f"Expected uint8 maps shape (N, 384, 512) in 0..4, got {maps_np.shape} {maps_np.dtype}")
     maps = torch.from_numpy(np.ascontiguousarray(maps_np, dtype=np.uint8))
+    if args.target_maps is not None:
+        tgt_np = np.load(str(args.target_maps))
+        if tgt_np.shape != maps_np.shape or tgt_np.dtype != np.uint8 or int(tgt_np.max()) > 4:
+            raise ValueError(f"Expected target maps matching {maps_np.shape} uint8 in 0..4")
+        target_maps = torch.from_numpy(np.ascontiguousarray(tgt_np, dtype=np.uint8))
+    else:
+        target_maps = maps
     n_maps = int(maps.shape[0])
 
     segnet = _load_segnet(args.repo, device=device)
@@ -280,17 +288,18 @@ def main() -> None:
 
         idx = torch.randint(0, n_maps, (args.batch_size,), generator=rng)
         mb = maps[idx].to(device=device, dtype=torch.long)
+        tb = target_maps[idx].to(device=device, dtype=torch.long)
 
         optimizer.zero_grad(set_to_none=True)
         rgb = model(mb)
         logits = segnet(rgb)
 
-        ce = F.cross_entropy(logits, mb)
+        ce = F.cross_entropy(logits, tb)
         if in_phase1:
             loss = ce + args.l1_reg * _l1_penalty(model)
             phase_name = "p1_ce"
         else:
-            margin = _bounded_margin_loss(logits, mb, margin=1.0, cap=6.0)
+            margin = _bounded_margin_loss(logits, tb, margin=1.0, cap=6.0)
             loss = margin + 0.05 * ce + args.l1_reg * _l1_penalty(model)
             phase_name = "p2_margin"
 
@@ -300,7 +309,7 @@ def main() -> None:
 
         if args.log_every > 0 and ((step + 1) % args.log_every == 0 or step == 0 or step + 1 == args.steps):
             with torch.no_grad():
-                err_rate = float((logits.argmax(dim=1) != mb).float().mean().item())
+                err_rate = float((logits.argmax(dim=1) != tb).float().mean().item())
             print(
                 f"[{phase_name}] step {step+1:4d}/{args.steps} lr={lr:.2e} "
                 f"loss={loss.item():.4f} ce={ce.item():.4f} err={err_rate:.5f}"
@@ -316,14 +325,15 @@ def main() -> None:
 
         idx = torch.randint(0, n_maps, (args.batch_size,), generator=rng)
         mb = maps[idx].to(device=device, dtype=torch.long)
+        tb = target_maps[idx].to(device=device, dtype=torch.long)
 
         optimizer.zero_grad(set_to_none=True)
         rgb = model.forward_quantized(mb, bits=args.bits)
         rgb_dith = bilinear_roundtrip_ste(rgb)
         logits = segnet(rgb_dith)
 
-        ce = F.cross_entropy(logits, mb)
-        margin = _bounded_margin_loss(logits, mb, margin=1.0, cap=6.0)
+        ce = F.cross_entropy(logits, tb)
+        margin = _bounded_margin_loss(logits, tb, margin=1.0, cap=6.0)
         loss = margin + 0.05 * ce + args.l1_reg * _l1_penalty(model)
 
         loss.backward()
@@ -332,7 +342,7 @@ def main() -> None:
 
         if args.log_every > 0 and ((qstep + 1) % args.log_every == 0 or qstep == 0 or qstep + 1 == args.qat_steps):
             with torch.no_grad():
-                err_rate = float((logits.argmax(dim=1) != mb).float().mean().item())
+                err_rate = float((logits.argmax(dim=1) != tb).float().mean().item())
             print(
                 f"[p3_qat] step {qstep+1:4d}/{args.qat_steps} lr={lr:.2e} "
                 f"loss={loss.item():.4f} ce={ce.item():.4f} err={err_rate:.5f}"
