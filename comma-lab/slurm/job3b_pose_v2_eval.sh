@@ -5,7 +5,7 @@
 #SBATCH --gres=gpu:a100:1
 #SBATCH --cpus-per-task=6
 #SBATCH --mem=24G
-#SBATCH --time=00:25:00
+#SBATCH --time=00:35:00
 #SBATCH --output=/data/ngocnt/comma_v2_work/runs/logs/job3b_pose_v2-%j.out
 #SBATCH --error=/data/ngocnt/comma_v2_work/runs/logs/job3b_pose_v2-%j.err
 set -euo pipefail
@@ -36,7 +36,7 @@ python -u "$SUB/tools/train_pose_carrier.py" \
   --hidden 32 --num-basis 12 --code-dim 8 \
   --warp-scale 0.12 --basis-scale 32.0 --residual-scale 64.0 \
   --stage1-steps 1500 --stage2-iters 180 \
-  --polish-top 64 --polish-iters 300 \
+  --polish-top 128 --polish-iters 400 \
   --batch-size 32 --code-bits 12 --bits 8 --code-l2 1e-5 --seed 1234
 
 python -u "$SUB/tools/pack_submission.py" \
