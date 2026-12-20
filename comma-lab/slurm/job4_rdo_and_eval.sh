@@ -25,6 +25,7 @@ REND_BIN="$WORK/runs/renderer/$REND_WIN/renderer_weights.bin"
 REND_META="$WORK/runs/renderer/$REND_WIN/renderer_meta.json"
 WIDTH="$(python -c "import json; print(json.load(open('$REND_META'))['width'])")"
 DILATIONS="$(python -c "import json; print(','.join(map(str, json.load(open('$REND_META'))['dilations'])))")"
+BITS="$(python -c "import json; print(json.load(open('$REND_META'))['bits'])")"
 BOTTOM_UP="$(python -c "import json; d=json.load(open('$WORK/runs/map_bench/map_bench.json')); print(1 if d['winner']=='bottom_up' else 0)")"
 
 OUT="$WORK/runs/semantic_v1_rdo"
@@ -47,16 +48,15 @@ python -u "$SUB/tools/rdo_maps.py" \
   --passes "${RDO_PASSES:-2}" \
   --device cuda
 
-echo "=== Phase 2: Stage-3 Zero-Bit Margin Fine-Tune (truth=orig DALI maps, input=rdo_maps) ==="
-# Note: train_renderer trains input=truth, so we fine-tune directly on rdo_maps -> pick better of orig vs finetuned against orig_maps!
+echo "=== Phase 2: Stage-3 Zero-Bit Margin Fine-Tune (input=rdo_maps, truth=orig DALI maps) ==="
 python -u "$SUB/tools/train_renderer.py" \
-  --repo "$REPO" --maps "$OUT/rdo/rdo_maps.npy" --out-dir "$OUT/renderer" \
+  --repo "$REPO" --maps "$OUT/rdo/rdo_maps.npy" --target-maps "$MAPS" --out-dir "$OUT/renderer" \
   --init-weights "$REND_BIN" \
   --width "$WIDTH" --dilations "$DILATIONS" \
-  --steps 200 --qat-steps 200 --bits 8 --batch-size 8 --lr 1e-3 --seed 1235
+  --steps 200 --qat-steps 200 --bits "$BITS" --batch-size 8 --lr 1e-3 --seed 1235
 
 echo "=== Selecting better renderer weights against ORIGINAL DALI maps ==="
-USE_REND="$(python -u - <<EOF
+python -u - <<EOF
 import json, sys
 from pathlib import Path
 import numpy as np, torch, torch.nn.functional as F
@@ -93,12 +93,13 @@ def score_w(wpath):
 e0, b0, s0 = score_w("$REND_BIN")
 e1, b1, s1 = score_w("$OUT/renderer/renderer_weights.bin")
 res = {"orig_rend": {"errors": e0, "bytes": b0, "partial": s0}, "ft_rend": {"errors": e1, "bytes": b1, "partial": s1}}
-res["chosen"] = "$OUT/renderer/renderer_weights.bin" if s1 < s0 else "$REND_BIN"
+chosen = "$OUT/renderer/renderer_weights.bin" if s1 < s0 else "$REND_BIN"
+res["chosen"] = chosen
 Path("$OUT/renderer/compare_vs_orig.json").write_text(json.dumps(res, indent=2) + "\n")
-print(res["chosen"], file=sys.stdout)
-print("COMPARE:", json.dumps(res), file=sys.stderr)
+Path("$OUT/renderer/chosen.txt").write_text(chosen + "\n")
+print("COMPARE:", json.dumps(res))
 EOF
-)"
+USE_REND="$(cat "$OUT/renderer/chosen.txt")"
 echo "Chosen renderer: $USE_REND"
 
 echo "=== Phase 3: Re-lock EvenFrame Pose Carrier ==="
