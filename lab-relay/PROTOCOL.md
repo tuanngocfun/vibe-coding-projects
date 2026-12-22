@@ -1,6 +1,6 @@
 # A controlled test of recursive improvement
 
-This is a proposed follow-up to the scripted CPU demo. The demo can test the mechanics of a paired comparison. A claim about LLM agents requires fresh model calls and an independent grader.
+This is a proposed confirmatory study. The [Qwen pilot](editors/README.md) exercises two handoffs on a separate synthetic fault diagnosis task. Its three lineages, threshold policies and population shift are exploratory. The four-probe confirmatory experiment below remains open.
 
 **Question.** After a self-edit, can the same frozen model make a successor that is better at improving a fresh research policy? The unit under test includes the editor instructions and the model. Its weights stay fixed.
 

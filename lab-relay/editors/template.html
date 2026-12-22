@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lab Relay · Qwen pilot</title>
+<style>
+:root{color-scheme:dark;--a:#c3a5ff;--b:#98f985;--muted:#b8bbce}
+*{box-sizing:border-box}
+body{margin:auto;padding:28px 5% 80px;max-width:1130px;background:#101117;color:#f3f4fb;font:16px/1.55 system-ui,sans-serif}
+nav,form,.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+nav{justify-content:space-between}
+a{color:var(--b)}
+h1{font-size:clamp(32px,5vw,56px);line-height:1.07;letter-spacing:-.05em;max-width:820px;margin:38px 0 15px}
+h2{font-size:22px;letter-spacing:-.03em;margin:26px 0 10px}
+p{max-width:76ch;color:var(--muted);margin:8px 0}
+label,small{font:12px/1.5 monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+form{margin:24px 0 18px}
+label,.row>div{flex:1;min-width:185px}
+select{display:block;background:#262833;border:1px solid #474859;border-radius:8px;font:16px system-ui;color:white;padding:12px;width:100%;margin-top:4px}
+article,.row>div{padding:20px;background:#1c1d26;border-radius:14px;border:1px solid #333541}
+.row{align-items:stretch}
+.a{color:var(--a)}.b{color:var(--b)}
+strong{font:700 30px monospace;display:block;margin:7px 0 0}
+table{min-width:640px;width:100%;border-collapse:collapse;text-align:right;font:14px/1.6 monospace}
+td,th{padding:9px 4px;border-bottom:1px solid #343643}
+td:first-child,th:first-child{text-align:left}
+.overflow{overflow:auto}
+#values>div{min-width:0;flex-basis:320px;overflow-wrap:anywhere}
+#plot{display:grid;gap:12px;margin-top:15px}
+.bar{height:12px;background:#30323d;border-radius:3px;position:relative}
+.bar i{display:block;position:absolute;height:100%}
+.bar:after{content:"";position:absolute;top:-3px;bottom:-3px;width:1px;left:50%;background:white}
+#cost{font:14px/1.65 monospace}
+@media(max-width:480px){article,.row>div{padding:14px}}
+</style>
+<nav><a href="../index.html">← Lab Relay</a><small>Offline replay · Qwen2.5-7B-Instruct · INT4</small></nav>
+<h1>Can a better editor tell when to leave a system alone?</h1>
+<p>Half the classifiers are healthy. The other half have a reversed signal or an offset. A frozen model writes instructions for its successors. Each successor sets three thresholds for taking action on noisy evidence.</p>
+<form>
+<label>Handoff<select id="gen"><option value="1">First handoff</option><option value="2">Second handoff</option></select></label>
+<label>Shared notes<select id="memo"><option value="blank">Blank</option><option value="notes">Inherited</option></select></label>
+<label>Test population<select id="domain"><option value="held">New cases</option><option value="transfer">Shifted cases</option></select></label>
+</form>
+<section aria-live="polite">
+<div class="row"><div><small>Child A · Original editor</small><strong id="a" class="a"></strong></div>
+<div><small>Child B · Evolved editor</small><strong id="b" class="b"></strong></div>
+<div><small>Difference · B − A</small><strong id="diff"></strong></div></div>
+<h2>How consistent is the difference?</h2>
+<article><small>Original child leads ← &nbsp; 0 &nbsp; → Evolved child leads</small><div id="plot"></div><p id="caption"></p></article>
+<h2>What changed?</h2>
+<div class="overflow"><table><thead><tr><th>Policy</th><th>Utility ↑</th><th>False alarms ↓</th><th>Missed faults ↓</th><th>Right repair ↑</th></tr></thead><tbody id="stats"></tbody></table></div>
+<p>Utility is held-out accuracy in percentage points minus one point for every intervention, averaged over cases. False alarms use healthy cases. Misses and correct repairs use faulty cases.</p>
+<h2>Read the generated instructions</h2>
+<label>Lineage<select id="line"></select></label>
+<p id="parent"></p>
+<div class="row" id="values"><div><b class="a">Child A</b><p id="childA"></p><code id="ruleA"></code></div>
+<div><b class="b">Child B</b><p id="childB"></p><code id="ruleB"></code></div></div>
+<p>Thresholds are ordered flip, subtract, add. A gain must strictly exceed its threshold. If several pass, the largest gain wins. A rejected response retains the starting instruction or thresholds.</p>
+</section>
+<h2>Limits and cost</h2>
+<article><div id="cost"></div>
+<p>Each point above represents a complete lineage. The two notebook conditions reuse the same initial editor. The shifted population changes class balance and sensor noise within one synthetic task. Three lineages are a pilot. They cannot establish sustained improvement or generalization to unrelated tasks.</p></article>
+<script type="application/json" id="record">PILOT_PAYLOAD</script>
+<script>
+const el = id => document.getElementById(id);
+const show = (id,v) => el(id).textContent=v;
+const {results,decisions,seeds,peak,elapsed} = JSON.parse(el('record').textContent);
+const fmt = x => Math.abs(x)<0.005 ? '0.00' : x.toFixed(2);
+const delta = x => (x>=.005?'+':'')+fmt(x);
+const labels={A:'Child A',B:'Child B',base:'Original direct',current:'Evolved direct',placebo:'Original repeat',unchanged:'Starter',keep:'Never intervene',any_gain:'Any positive gain'};
+seeds.forEach((s,i)=>el('line').add(new Option('Lineage '+(i+1)+' · seed '+s,s)));
+show('cost',results.calls+' calls · '+results.invalid.length+' invalid · '+results.input_tokens+' input tokens · '+results.output_tokens+' output tokens · '+elapsed+' s wall time · '+peak+' MiB peak PyTorch allocation');
+function update(){
+  const g=+el('gen').value, m=el('memo').value, s=el('line').value;
+  const row=results.rows.find(r=>r.generation===g && r.notebook===m && r.family===el('domain').value);
+  const {means,effects}=row;
+  show('a',fmt(means.A.utility));show('b',fmt(means.B.utility));show('diff',delta(effects.descendant.mean));
+  const values=effects.descendant.by_seed;
+  const limit=Math.max(1,...results.rows.flatMap(r=>r.effects.descendant.by_seed.map(Math.abs)));
+  el('plot').innerHTML=values.map((x,i)=>`<div>Lineage ${i+1} · ${delta(x)}<div class="bar"><i style="background:var(--${x>0?'b':'a'});width:${50*Math.abs(x)/limit}%;left:${50+50*Math.min(0,x)/limit}%"></i></div></div>`).join('');
+  show('caption','Each lineage has '+results.cases_per_lineage+' cases. Direct editor gap '+delta(effects.direct.mean)+' points. Identical-editor gap '+delta(effects.noise.mean)+' points.');
+  el('stats').innerHTML=Object.entries(labels).map(([key,name])=>{
+    const r=means[key];
+    return `<tr><td>${name}</td><td>${fmt(r.utility)}</td>`+[r.false_alarm,r.missed,r.repair].map(v=>'<td>'+(100*v).toFixed(1)+'%</td>').join('')+'</tr>';
+  }).join('');
+  const key=s+'/'+m+'/'+g+'/';
+  show('parent','Shared target · '+decisions[g===1?s+'/initial':s+'/'+m+'/1/childB']);
+  for (const arm of ['A','B']){
+    show('child'+arm,decisions[key+'child'+arm]);
+    show('rule'+arm,'Thresholds · '+decisions[key+arm].join(' / '));
+  }
+}
+document.querySelectorAll('select').forEach(x=>x.onchange=update);
+update();
+</script>
+</html>

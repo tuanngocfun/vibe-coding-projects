@@ -95,6 +95,7 @@ th{color:var(--muted)}
 .method h2:not(:first-child){margin-top:24px}
 .method .two div{background:#252534;padding:18px;border-radius:10px}
 a{display:inline-block;color:var(--b);margin-top:18px}
+a.inline,a.status{margin-top:0}
 footer.wrap{padding:28px 0 36px}
 @media(max-width:900px){
 .deck{grid-template-columns:1fr}

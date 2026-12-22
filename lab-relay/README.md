@@ -1,6 +1,8 @@
 # Lab Relay
 
-Can a researcher that has revised its own strategy build a better successor? This offline arcade lets you inspect that question with two scripted editors. It uses synthetic tasks, no GPUs, no API keys and no LLM calls.
+Can a researcher that has revised its own strategy build a better successor? Lab Relay includes a playable scripted race and a separate [Qwen2.5-7B editor pilot](editors/README.md). Both use synthetic tasks. You can replay both locally without a GPU or API key.
+
+Open [the pilot dashboard](editors/pilot.html) locally to inspect the 87 recorded model calls through their decisions. The revised branch lost all four first-handoff comparisons and won all four second-handoff comparisons on average. The unchanged threshold policy beat both children across all eight settings. See the [study design](PROTOCOL.md) for the proposed larger experiment.
 
 ## Play
 
