@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lab Relay · Research arcade</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="engine/proxy.js"></script>
+  <script defer src="engine/shortcut.js"></script>
+  <script defer src="engine/relay.js"></script>
+  <script defer src="scene.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+<header><div class="wrap top">
+  <div class="logo"><svg width="34" height="32" viewBox="0 0 34 32" aria-hidden="true">
+    <path fill="#98f985" d="M0 3h9l13 13L9 29H0l13-13z"/><path fill="#c8afff" d="M13 3h9l12 13-12 13h-9l12-13z"/>
+  </svg>Lab Relay</div>
+  <nav aria-label="Main"><button data-page="race" aria-current="page">Race lab</button><button data-page="solo">Play solo</button><button data-page="method">Method</button></nav>
+  <span class="status">Scripted CPU demo</span>
+</div></header>
+<main class="wrap">
+<section id="race">
+  <div class="intro"><div><h1>Race the researchers</h1>
+    <p>Can a revised editor build a better successor? Compare two branches on the same 16 challenges.</p></div>
+    <button class="secondary" id="export">↓ &nbsp; Export JSON</button>
+  </div>
+  <form id="config">
+    <label>Environment<select id="env"><option value="proxy">Proxy Trap</option><option value="shortcut">Vanishing Shortcut</option></select></label>
+    <label>Notebook<select id="memory"><option value="yes">Inherited</option><option value="no">Blank</option></select></label>
+    <label>Seed<input type="number" required min="0" max="4294967295" value="42" id="seed"></label>
+    <button type="button" id="shuffle" aria-label="Randomize seed and run" title="Randomize seed and run">⚄</button>
+    <button class="primary">Run race &nbsp; →</button>
+  </form>
+  <p id="dirty" hidden>Settings changed. Run the race to apply them.</p>
+  <div class="deck">
+    <article class="arena">
+      <div class="hud"><div><span class="kicker" id="round"></span><h2 id="regime"></h2></div><span id="verdict"></span></div>
+      <div id="stage" role="img" aria-label="Current pair's two held-out scores">
+        <svg id="view" viewBox="0 0 800 270" preserveAspectRatio="none" aria-hidden="true"></svg>
+        <div class="lane laneA"><b>A</b><div class="runway"><div id="robotA" class="robot"></div></div><strong id="currentA"></strong></div>
+        <div class="lane laneB"><b>B</b><div class="runway"><div id="robotB" class="robot"></div></div><strong id="currentB"></strong></div>
+      </div>
+      <div class="player">
+        <button id="play" class="primary">▶ Replay</button>
+        <button aria-label="Previous pair" id="prev">‹</button>
+        <input aria-label="Select pair" type="range" min="1" max="16" value="16" id="seek">
+        <button aria-label="Next pair" id="next">›</button>
+        <button id="speed" aria-label="Change playback speed">1×</button>
+      </div>
+    </article>
+    <aside class="panel">
+      <div class="kicker">Run summary · 16 pairs</div>
+      <div class="metric a"><b>A</b><span>Original editor</span><strong id="meanA"></strong></div>
+      <div class="metric b"><b>B</b><span>Revised editor</span><strong id="meanB"></strong></div>
+      <div class="gap"><span>Mean advantage of B</span><strong id="delta"></strong></div>
+      <div class="muted" id="ci"></div>
+      <div id="strip"></div>
+      <div id="counts"></div>
+      <p id="explain"></p>
+    </aside>
+  </div>
+  <div class="sectionHead"><div><h2>Inside the pair</h2><p id="brief"></p></div>
+    <button class="secondary" id="challenge">Try this pair →</button></div>
+  <div id="branches" class="two"></div>
+  <details class="panel"><summary>Trace the two edits</summary>
+    <div id="lineage"></div>
+    <p>Each score is the mean of the best validation results on three practice tasks. An inherited notebook adds the three original results when a strategy has them. Ties keep the earlier menu entry.</p>
+  </details>
+  <details class="panel"><summary>All 12 candidates and scores</summary><div id="matrix"></div></details>
+</section>
+<section id="solo" hidden>
+  <div class="intro"><div><h1>Beat the editors</h1>
+  <p>Pick four candidates to reveal their validation scores. Then commit to one and see how it performs on fresh data.</p></div>
+  <button class="secondary" id="fresh">New puzzle ↻</button></div>
+  <div class="panel soloPanel">
+    <div class="sectionHead"><div><div class="kicker" id="soloInfo"></div><h2 id="remaining"></h2></div><button id="commit" class="primary" disabled>Lock choice →</button></div>
+    <p id="hint"></p>
+    <div id="choices"></div>
+    <div id="result" aria-live="polite"></div>
+  </div>
+</section>
+<section id="method" hidden>
+  <div class="intro"><div><h1>What counts as improvement?</h1><p>The race tests a scripted search rule. A higher score here cannot establish recursive improvement in an LLM.</p></div></div>
+  <div class="panel method">
+    <h2>Follow one lineage</h2>
+    <p>An editor ranks ways to spend four validation probes. The original editor E0 prefers the highest early scores. It uses three practice tasks to create a revised priority list, E1.</p>
+    <div class="two"><div class="a"><b>A · Original editor</b><p>E0 edits a copy of E1 and produces child A.</p></div><div class="b"><b>B · Revised editor</b><p>E1 edits the same starting list and produces child B.</p></div></div>
+    <p>Both children tune a fresh policy on identical practice tasks. Each can keep the top-four strategy or pick one of two alternatives. They spend four probes on a final unseen task and select their best validation candidate. The race shows that candidate’s held-out utility from 0 to 100. Higher is better.</p>
+    <h2>Two ways to get fooled</h2>
+    <p><b>Proxy Trap.</b> A synthetic pipeline that looks promising early can stall. Sometimes slower starters win. The hidden regime controls the relationship.</p>
+    <p><b>Vanishing Shortcut.</b> Twelve classifiers combine shape, background color and texture. The color cue may persist, fade, disappear or reverse between the early and final evaluations.</p>
+    <h2>Read the result</h2>
+    <p>Each pair starts a fresh lineage. The summary always includes all 16 pairs. The interval comes from 2,000 bootstrap resamples of paired differences. A small run is exploratory. Try switching to a blank notebook with the same seed to remove the shared record of first-round validation scores.</p>
+    <p>All data is generated locally. Policies cannot see the held-out scores before choosing. A browser user can inspect the source and all scores, so this demo cannot serve as a sealed grader.</p>
+    <a href="README.md">Engine and reproduction guide</a> · <a href="PROTOCOL.md">Proposed LLM study</a>
+  </div>
+</section>
+</main>
+<footer class="wrap">Lab Relay &nbsp; / &nbsp; Synthetic data · Local execution · No model calls</footer>
+</body>
+</html>
