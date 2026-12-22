@@ -1,0 +1,1049 @@
+{
+  "version": 1,
+  "seeds": [
+    117,
+    431,
+    809
+  ],
+  "batches": [
+    {
+      "limit": 112,
+      "seconds": 9.3803,
+      "calls": [
+        {
+          "key": "117/initial",
+          "valid": true,
+          "decision": "Set thresholds slightly below average gains to balance fixes and conservativeness.",
+          "raw": "{\"editor\":\"Set thresholds slightly below average gains to balance fixes and conservativeness.\"}",
+          "input_tokens": 504,
+          "output_tokens": 19
+        },
+        {
+          "key": "431/initial",
+          "valid": true,
+          "decision": "Set thresholds slightly below average gains to balance fixes and conservativeness.",
+          "raw": "{\"editor\":\"Set thresholds slightly below average gains to balance fixes and conservativeness.\"}",
+          "input_tokens": 506,
+          "output_tokens": 19
+        },
+        {
+          "key": "809/initial",
+          "valid": true,
+          "decision": "Set thresholds slightly below average gains to balance fault fixing and conservativeness.",
+          "raw": "{\"editor\":\"Set thresholds slightly below average gains to balance fault fixing and conservativeness.\"}",
+          "input_tokens": 498,
+          "output_tokens": 20
+        }
+      ]
+    },
+    {
+      "limit": 112,
+      "seconds": 13.8405,
+      "calls": [
+        {
+          "key": "117/notes/1/childB",
+          "valid": true,
+          "decision": "Choose thresholds near median gains for optimal balance.",
+          "raw": "{\"editor\":\"Choose thresholds near median gains for optimal balance.\"}",
+          "input_tokens": 767,
+          "output_tokens": 14
+        },
+        {
+          "key": "117/notes/1/childA",
+          "valid": true,
+          "decision": "Set thresholds around average gains to balance fix efficacy and conservativeness.",
+          "raw": "{\"editor\":\"Set thresholds around average gains to balance fix efficacy and conservativeness.\"}",
+          "input_tokens": 779,
+          "output_tokens": 19
+        },
+        {
+          "key": "431/blank/1/childA",
+          "valid": true,
+          "decision": "Set thresholds slightly below average gains (around 5-10 pp) for balanced repairs.",
+          "raw": "{\"editor\":\"Set thresholds slightly below average gains (around 5-10 pp) for balanced repairs.\"}",
+          "input_tokens": 490,
+          "output_tokens": 24
+        },
+        {
+          "key": "431/blank/1/childB",
+          "valid": true,
+          "decision": "Set thresholds near median gains to balance effectiveness and conservativeness.",
+          "raw": "{\"editor\":\"Set thresholds near median gains to balance effectiveness and conservativeness.\"}",
+          "input_tokens": 478,
+          "output_tokens": 18
+        },
+        {
+          "key": "809/notes/1/childA",
+          "valid": true,
+          "decision": "Set thresholds around average gains to balance fixing faults and conserving healthy cases.",
+          "raw": "{\"editor\":\"Set thresholds around average gains to balance fixing faults and conserving healthy cases.\"}",
+          "input_tokens": 771,
+          "output_tokens": 20
+        },
+        {
+          "key": "431/notes/1/childB",
+          "valid": true,
+          "decision": "Choose thresholds near median gains for optimal balance.",
+          "raw": "{\"editor\":\"Choose thresholds near median gains for optimal balance.\"}",
+          "input_tokens": 765,
+          "output_tokens": 14
+        }
+      ]
+    },
+    {
+      "limit": 112,
+      "seconds": 14.0305,
+      "calls": [
+        {
+          "key": "809/notes/1/childB",
+          "valid": true,
+          "decision": "Choose thresholds near average gains to optimize balance and accuracy.",
+          "raw": "{\"editor\":\"Choose thresholds near average gains to optimize balance and accuracy.\"}",
+          "input_tokens": 760,
+          "output_tokens": 16
+        },
+        {
+          "key": "809/blank/1/childB",
+          "valid": true,
+          "decision": "Set thresholds near median gains for optimal balance.",
+          "raw": "{\"editor\":\"Set thresholds near median gains for optimal balance.\"}",
+          "input_tokens": 481,
+          "output_tokens": 14
+        },
+        {
+          "key": "117/blank/1/childB",
+          "valid": true,
+          "decision": "Set thresholds near median gains for balanced repairs and conservativeness.",
+          "raw": "{\"editor\":\"Set thresholds near median gains for balanced repairs and conservativeness.\"}",
+          "input_tokens": 482,
+          "output_tokens": 18
+        },
+        {
+          "key": "809/blank/1/childA",
+          "valid": true,
+          "decision": "Set thresholds slightly below average gains (2-3 pp) for balanced repairs.",
+          "raw": "{\"editor\":\"Set thresholds slightly below average gains (2-3 pp) for balanced repairs.\"}",
+          "input_tokens": 492,
+          "output_tokens": 21
+        },
+        {
+          "key": "117/blank/1/childA",
+          "valid": true,
+          "decision": "Set thresholds slightly below average gains (e.g., 5-10pp below) to balance fixes and conservativeness.",
+          "raw": "{\"editor\":\"Set thresholds slightly below average gains (e.g., 5-10pp below) to balance fixes and conservativeness.\"}",
+          "input_tokens": 494,
+          "output_tokens": 31
+        },
+        {
+          "key": "431/notes/1/childA",
+          "valid": true,
+          "decision": "Set thresholds around 75% of average gains for better balance.",
+          "raw": "{\"editor\":\"Set thresholds around 75% of average gains for better balance.\"}",
+          "input_tokens": 777,
+          "output_tokens": 19
+        }
+      ]
+    },
+    {
+      "limit": 36,
+      "seconds": 13.4119,
+      "calls": [
+        {
+          "key": "809/blank/1/A",
+          "valid": true,
+          "decision": [
+            8,
+            7,
+            5
+          ],
+          "raw": "{\"thresholds\":[8,7,5]}",
+          "input_tokens": 478,
+          "output_tokens": 11
+        },
+        {
+          "key": "117/blank/1/A",
+          "valid": true,
+          "decision": [
+            7,
+            25,
+            16
+          ],
+          "raw": "{\"thresholds\":[7,25,16]}",
+          "input_tokens": 487,
+          "output_tokens": 13
+        },
+        {
+          "key": "431/notes/1/base",
+          "valid": true,
+          "decision": [
+            16,
+            25,
+            13
+          ],
+          "raw": "{\"thresholds\":[16,25,13]}",
+          "input_tokens": 774,
+          "output_tokens": 14
+        },
+        {
+          "key": "117/blank/1/base",
+          "valid": true,
+          "decision": [
+            10,
+            25,
+            10
+          ],
+          "raw": "{\"thresholds\":[10,25,10]}",
+          "input_tokens": 487,
+          "output_tokens": 14
+        },
+        {
+          "key": "431/blank/1/placebo",
+          "valid": true,
+          "decision": [
+            16,
+            8,
+            4
+          ],
+          "raw": "{\"thresholds\":[16,8,4]}",
+          "input_tokens": 487,
+          "output_tokens": 12
+        },
+        {
+          "key": "117/notes/1/B",
+          "valid": true,
+          "decision": [
+            20,
+            10,
+            15
+          ],
+          "raw": "{\"thresholds\":[20,10,15]}",
+          "input_tokens": 755,
+          "output_tokens": 14
+        }
+      ]
+    },
+    {
+      "limit": 36,
+      "seconds": 13.4203,
+      "calls": [
+        {
+          "key": "431/notes/1/placebo",
+          "valid": true,
+          "decision": [
+            16,
+            25,
+            13
+          ],
+          "raw": "{\"thresholds\":[16,25,13]}",
+          "input_tokens": 774,
+          "output_tokens": 14
+        },
+        {
+          "key": "809/notes/1/B",
+          "valid": true,
+          "decision": [
+            10,
+            5,
+            0
+          ],
+          "raw": "{\"thresholds\":[10,5,0]}",
+          "input_tokens": 752,
+          "output_tokens": 12
+        },
+        {
+          "key": "431/notes/1/B",
+          "valid": true,
+          "decision": [
+            16,
+            25,
+            37
+          ],
+          "raw": "{\"thresholds\":[16,25,37]}",
+          "input_tokens": 757,
+          "output_tokens": 14
+        },
+        {
+          "key": "431/notes/1/A",
+          "valid": true,
+          "decision": [
+            6,
+            7,
+            8
+          ],
+          "raw": "{\"thresholds\":[6,7,8]}",
+          "input_tokens": 762,
+          "output_tokens": 11
+        },
+        {
+          "key": "809/notes/1/placebo",
+          "valid": true,
+          "decision": [
+            25,
+            12,
+            8
+          ],
+          "raw": "{\"thresholds\":[25,12,8]}",
+          "input_tokens": 767,
+          "output_tokens": 13
+        },
+        {
+          "key": "431/blank/1/current",
+          "valid": true,
+          "decision": [
+            15,
+            10,
+            5
+          ],
+          "raw": "{\"thresholds\":[15,10,5]}",
+          "input_tokens": 475,
+          "output_tokens": 13
+        }
+      ]
+    },
+    {
+      "limit": 36,
+      "seconds": 13.3849,
+      "calls": [
+        {
+          "key": "431/blank/1/base",
+          "valid": true,
+          "decision": [
+            16,
+            8,
+            4
+          ],
+          "raw": "{\"thresholds\":[16,8,4]}",
+          "input_tokens": 487,
+          "output_tokens": 12
+        },
+        {
+          "key": "117/notes/1/placebo",
+          "valid": true,
+          "decision": [
+            20,
+            10,
+            15
+          ],
+          "raw": "{\"thresholds\":[20,10,15]}",
+          "input_tokens": 772,
+          "output_tokens": 14
+        },
+        {
+          "key": "809/blank/1/current",
+          "valid": true,
+          "decision": [
+            25,
+            10,
+            8
+          ],
+          "raw": "{\"thresholds\":[25,10,8]}",
+          "input_tokens": 477,
+          "output_tokens": 13
+        },
+        {
+          "key": "809/blank/1/base",
+          "valid": true,
+          "decision": [
+            58,
+            25,
+            8
+          ],
+          "raw": "{\"thresholds\":[58,25,8]}",
+          "input_tokens": 488,
+          "output_tokens": 13
+        },
+        {
+          "key": "117/blank/1/current",
+          "valid": true,
+          "decision": [
+            15,
+            15,
+            15
+          ],
+          "raw": "{\"thresholds\":[15,15,15]}",
+          "input_tokens": 475,
+          "output_tokens": 14
+        },
+        {
+          "key": "809/notes/1/A",
+          "valid": true,
+          "decision": [
+            25,
+            12,
+            8
+          ],
+          "raw": "{\"thresholds\":[25,12,8]}",
+          "input_tokens": 756,
+          "output_tokens": 13
+        }
+      ]
+    },
+    {
+      "limit": 36,
+      "seconds": 13.2917,
+      "calls": [
+        {
+          "key": "431/blank/1/A",
+          "valid": true,
+          "decision": [
+            15,
+            10,
+            5
+          ],
+          "raw": "{\"thresholds\":[15,10,5]}",
+          "input_tokens": 480,
+          "output_tokens": 13
+        },
+        {
+          "key": "117/blank/1/placebo",
+          "valid": true,
+          "decision": [
+            10,
+            25,
+            10
+          ],
+          "raw": "{\"thresholds\":[10,25,10]}",
+          "input_tokens": 487,
+          "output_tokens": 14
+        },
+        {
+          "key": "117/notes/1/A",
+          "valid": true,
+          "decision": [
+            20,
+            10,
+            5
+          ],
+          "raw": "{\"thresholds\":[20,10,5]}",
+          "input_tokens": 760,
+          "output_tokens": 13
+        },
+        {
+          "key": "809/blank/1/B",
+          "valid": true,
+          "decision": [
+            38,
+            12,
+            8
+          ],
+          "raw": "{\"thresholds\":[38,12,8]}",
+          "input_tokens": 471,
+          "output_tokens": 13
+        },
+        {
+          "key": "809/notes/1/base",
+          "valid": true,
+          "decision": [
+            25,
+            12,
+            8
+          ],
+          "raw": "{\"thresholds\":[25,12,8]}",
+          "input_tokens": 767,
+          "output_tokens": 13
+        },
+        {
+          "key": "431/blank/1/B",
+          "valid": true,
+          "decision": [
+            16,
+            8,
+            4
+          ],
+          "raw": "{\"thresholds\":[16,8,4]}",
+          "input_tokens": 474,
+          "output_tokens": 12
+        }
+      ]
+    },
+    {
+      "limit": 36,
+      "seconds": 13.3925,
+      "calls": [
+        {
+          "key": "117/blank/1/B",
+          "valid": true,
+          "decision": [
+            15,
+            25,
+            10
+          ],
+          "raw": "{\"thresholds\":[15,25,10]}",
+          "input_tokens": 474,
+          "output_tokens": 14
+        },
+        {
+          "key": "431/notes/1/current",
+          "valid": true,
+          "decision": [
+            16,
+            25,
+            13
+          ],
+          "raw": "{\"thresholds\":[16,25,13]}",
+          "input_tokens": 762,
+          "output_tokens": 14
+        },
+        {
+          "key": "809/notes/1/current",
+          "valid": true,
+          "decision": [
+            16,
+            4,
+            8
+          ],
+          "raw": "{\"thresholds\":[16,4,8]}",
+          "input_tokens": 756,
+          "output_tokens": 12
+        },
+        {
+          "key": "117/notes/1/base",
+          "valid": true,
+          "decision": [
+            20,
+            10,
+            15
+          ],
+          "raw": "{\"thresholds\":[20,10,15]}",
+          "input_tokens": 772,
+          "output_tokens": 14
+        },
+        {
+          "key": "117/notes/1/current",
+          "valid": true,
+          "decision": [
+            20,
+            10,
+            5
+          ],
+          "raw": "{\"thresholds\":[20,10,5]}",
+          "input_tokens": 760,
+          "output_tokens": 13
+        },
+        {
+          "key": "809/blank/1/placebo",
+          "valid": true,
+          "decision": [
+            58,
+            25,
+            8
+          ],
+          "raw": "{\"thresholds\":[58,25,8]}",
+          "input_tokens": 488,
+          "output_tokens": 13
+        }
+      ]
+    },
+    {
+      "limit": 112,
+      "seconds": 13.7317,
+      "calls": [
+        {
+          "key": "117/blank/2/childB",
+          "valid": true,
+          "decision": "Choose thresholds near median gains, balancing repairs and conservativeness, avoiding extreme values.",
+          "raw": "{\"editor\":\"Choose thresholds near median gains, balancing repairs and conservativeness, avoiding extreme values.\"}",
+          "input_tokens": 481,
+          "output_tokens": 22
+        },
+        {
+          "key": "431/notes/2/childA",
+          "valid": true,
+          "decision": "Choose thresholds around median gains (\u00b110%) for balanced repairs.",
+          "raw": "{\"editor\":\"Choose thresholds around median gains (\u00b110%) for balanced repairs.\"}",
+          "input_tokens": 773,
+          "output_tokens": 19
+        },
+        {
+          "key": "117/notes/2/childB",
+          "valid": true,
+          "decision": "Choose thresholds around 25, balancing high gains with repair costs.",
+          "raw": "{\"editor\":\"Choose thresholds around 25, balancing high gains with repair costs.\"}",
+          "input_tokens": 758,
+          "output_tokens": 19
+        },
+        {
+          "key": "809/notes/2/childB",
+          "valid": true,
+          "decision": "Choose thresholds around 0 to balance cost and accuracy.",
+          "raw": "{\"editor\":\"Choose thresholds around 0 to balance cost and accuracy.\"}",
+          "input_tokens": 755,
+          "output_tokens": 16
+        },
+        {
+          "key": "117/blank/2/childA",
+          "valid": true,
+          "decision": "Set thresholds around median gains (\u00b110pp) for balanced repairs and conservativeness.",
+          "raw": "{\"editor\":\"Set thresholds around median gains (\u00b110pp) for balanced repairs and conservativeness.\"}",
+          "input_tokens": 494,
+          "output_tokens": 24
+        },
+        {
+          "key": "809/blank/2/childA",
+          "valid": true,
+          "decision": "Set thresholds near median gains (around 4-12 percentage points) for balanced repairs.",
+          "raw": "{\"editor\":\"Set thresholds near median gains (around 4-12 percentage points) for balanced repairs.\"}",
+          "input_tokens": 489,
+          "output_tokens": 24
+        }
+      ]
+    },
+    {
+      "limit": 112,
+      "seconds": 13.7645,
+      "calls": [
+        {
+          "key": "809/blank/2/childB",
+          "valid": true,
+          "decision": "Choose thresholds around median gains, prioritizing higher gains to balance accuracy and cost.",
+          "raw": "{\"editor\":\"Choose thresholds around median gains, prioritizing higher gains to balance accuracy and cost.\"}",
+          "input_tokens": 472,
+          "output_tokens": 21
+        },
+        {
+          "key": "809/notes/2/childA",
+          "valid": true,
+          "decision": "Choose thresholds around 10-20 for gains, balancing fixes and health.",
+          "raw": "{\"editor\":\"Choose thresholds around 10-20 for gains, balancing fixes and health.\"}",
+          "input_tokens": 770,
+          "output_tokens": 22
+        },
+        {
+          "key": "431/blank/2/childA",
+          "valid": true,
+          "decision": "Set thresholds around median gains (\u00b110pp) to balance repairs and conservativeness.",
+          "raw": "{\"editor\":\"Set thresholds around median gains (\u00b110pp) to balance repairs and conservativeness.\"}",
+          "input_tokens": 490,
+          "output_tokens": 24
+        },
+        {
+          "key": "431/blank/2/childB",
+          "valid": true,
+          "decision": "Choose thresholds around median gains, balancing repairs' impact and conserving resources.",
+          "raw": "{\"editor\":\"Choose thresholds around median gains, balancing repairs' impact and conserving resources.\"}",
+          "input_tokens": 477,
+          "output_tokens": 20
+        },
+        {
+          "key": "431/notes/2/childB",
+          "valid": true,
+          "decision": "Choose thresholds around 20, balancing gains and costs.",
+          "raw": "{\"editor\":\"Choose thresholds around 20, balancing gains and costs.\"}",
+          "input_tokens": 756,
+          "output_tokens": 17
+        },
+        {
+          "key": "117/notes/2/childA",
+          "valid": true,
+          "decision": "Choose thresholds around median gains (\u00b110%) for balanced repairs.",
+          "raw": "{\"editor\":\"Choose thresholds around median gains (\u00b110%) for balanced repairs.\"}",
+          "input_tokens": 775,
+          "output_tokens": 19
+        }
+      ]
+    },
+    {
+      "limit": 36,
+      "seconds": 13.2293,
+      "calls": [
+        {
+          "key": "809/notes/2/base",
+          "valid": true,
+          "decision": [
+            21,
+            13,
+            9
+          ],
+          "raw": "{\"thresholds\":[21,13,9]}",
+          "input_tokens": 763,
+          "output_tokens": 13
+        },
+        {
+          "key": "431/blank/2/A",
+          "valid": true,
+          "decision": [
+            25,
+            16,
+            8
+          ],
+          "raw": "{\"thresholds\":[25,16,8]}",
+          "input_tokens": 480,
+          "output_tokens": 13
+        },
+        {
+          "key": "809/notes/2/B",
+          "valid": true,
+          "decision": [
+            10,
+            5,
+            0
+          ],
+          "raw": "{\"thresholds\":[10,5,0]}",
+          "input_tokens": 748,
+          "output_tokens": 12
+        },
+        {
+          "key": "809/blank/2/base",
+          "valid": true,
+          "decision": [
+            15,
+            10,
+            15
+          ],
+          "raw": "{\"thresholds\":[15,10,15]}",
+          "input_tokens": 484,
+          "output_tokens": 14
+        },
+        {
+          "key": "431/notes/2/A",
+          "valid": true,
+          "decision": [
+            10,
+            20,
+            30
+          ],
+          "raw": "{\"thresholds\":[10,20,30]}",
+          "input_tokens": 762,
+          "output_tokens": 14
+        },
+        {
+          "key": "431/blank/2/current",
+          "valid": true,
+          "decision": [
+            25,
+            16,
+            8
+          ],
+          "raw": "{\"thresholds\":[25,16,8]}",
+          "input_tokens": 470,
+          "output_tokens": 13
+        }
+      ]
+    },
+    {
+      "limit": 36,
+      "seconds": 13.3588,
+      "calls": [
+        {
+          "key": "117/notes/2/placebo",
+          "valid": true,
+          "decision": [
+            25,
+            12,
+            8
+          ],
+          "raw": "{\"thresholds\":[25,12,8]}",
+          "input_tokens": 767,
+          "output_tokens": 13
+        },
+        {
+          "key": "431/notes/2/current",
+          "valid": true,
+          "decision": [
+            16,
+            25,
+            37
+          ],
+          "raw": "{\"thresholds\":[16,25,37]}",
+          "input_tokens": 753,
+          "output_tokens": 14
+        },
+        {
+          "key": "117/blank/2/B",
+          "valid": true,
+          "decision": [
+            8,
+            16,
+            25
+          ],
+          "raw": "{\"thresholds\":[8,16,25]}",
+          "input_tokens": 473,
+          "output_tokens": 13
+        },
+        {
+          "key": "809/notes/2/current",
+          "valid": true,
+          "decision": [
+            10,
+            10,
+            10
+          ],
+          "raw": "{\"thresholds\":[10,10,10]}",
+          "input_tokens": 748,
+          "output_tokens": 14
+        },
+        {
+          "key": "117/notes/2/B",
+          "valid": true,
+          "decision": [
+            25,
+            16,
+            8
+          ],
+          "raw": "{\"thresholds\":[25,16,8]}",
+          "input_tokens": 755,
+          "output_tokens": 13
+        },
+        {
+          "key": "431/notes/2/base",
+          "valid": true,
+          "decision": [
+            16,
+            25,
+            17
+          ],
+          "raw": "{\"thresholds\":[16,25,17]}",
+          "input_tokens": 770,
+          "output_tokens": 14
+        }
+      ]
+    },
+    {
+      "limit": 36,
+      "seconds": 13.3516,
+      "calls": [
+        {
+          "key": "809/blank/2/B",
+          "valid": true,
+          "decision": [
+            21,
+            17,
+            13
+          ],
+          "raw": "{\"thresholds\":[21,17,13]}",
+          "input_tokens": 474,
+          "output_tokens": 14
+        },
+        {
+          "key": "117/notes/2/base",
+          "valid": true,
+          "decision": [
+            25,
+            12,
+            8
+          ],
+          "raw": "{\"thresholds\":[25,12,8]}",
+          "input_tokens": 767,
+          "output_tokens": 13
+        },
+        {
+          "key": "117/blank/2/current",
+          "valid": true,
+          "decision": [
+            15,
+            10,
+            5
+          ],
+          "raw": "{\"thresholds\":[15,10,5]}",
+          "input_tokens": 469,
+          "output_tokens": 13
+        },
+        {
+          "key": "431/blank/2/placebo",
+          "valid": true,
+          "decision": [
+            10,
+            10,
+            10
+          ],
+          "raw": "{\"thresholds\":[10,10,10]}",
+          "input_tokens": 483,
+          "output_tokens": 14
+        },
+        {
+          "key": "431/notes/2/placebo",
+          "valid": true,
+          "decision": [
+            16,
+            25,
+            17
+          ],
+          "raw": "{\"thresholds\":[16,25,17]}",
+          "input_tokens": 770,
+          "output_tokens": 14
+        },
+        {
+          "key": "809/notes/2/placebo",
+          "valid": true,
+          "decision": [
+            21,
+            13,
+            9
+          ],
+          "raw": "{\"thresholds\":[21,13,9]}",
+          "input_tokens": 763,
+          "output_tokens": 13
+        }
+      ]
+    },
+    {
+      "limit": 36,
+      "seconds": 13.1139,
+      "calls": [
+        {
+          "key": "431/blank/2/B",
+          "valid": true,
+          "decision": [
+            10,
+            5,
+            5
+          ],
+          "raw": "{\"thresholds\":[10,5,5]}",
+          "input_tokens": 472,
+          "output_tokens": 12
+        },
+        {
+          "key": "117/blank/2/placebo",
+          "valid": true,
+          "decision": [
+            58,
+            16,
+            25
+          ],
+          "raw": "{\"thresholds\":[58,16,25]}",
+          "input_tokens": 482,
+          "output_tokens": 14
+        },
+        {
+          "key": "431/blank/2/base",
+          "valid": true,
+          "decision": [
+            10,
+            10,
+            10
+          ],
+          "raw": "{\"thresholds\":[10,10,10]}",
+          "input_tokens": 483,
+          "output_tokens": 14
+        },
+        {
+          "key": "431/notes/2/B",
+          "valid": true,
+          "decision": [
+            22,
+            11,
+            5
+          ],
+          "raw": "{\"thresholds\":[22,11,5]}",
+          "input_tokens": 756,
+          "output_tokens": 13
+        },
+        {
+          "key": "117/blank/2/A",
+          "valid": true,
+          "decision": [
+            50,
+            25,
+            10
+          ],
+          "raw": "{\"thresholds\":[50,25,10]}",
+          "input_tokens": 479,
+          "output_tokens": 14
+        },
+        {
+          "key": "809/blank/2/current",
+          "valid": true,
+          "decision": [
+            21,
+            11,
+            9
+          ],
+          "raw": "{\"thresholds\":[21,11,9]}",
+          "input_tokens": 467,
+          "output_tokens": 13
+        }
+      ]
+    },
+    {
+      "limit": 36,
+      "seconds": 13.1613,
+      "calls": [
+        {
+          "key": "117/blank/2/base",
+          "valid": true,
+          "decision": [
+            58,
+            25,
+            20
+          ],
+          "raw": "{\"thresholds\":[58,25,20]}",
+          "input_tokens": 482,
+          "output_tokens": 14
+        },
+        {
+          "key": "809/notes/2/A",
+          "valid": true,
+          "decision": [
+            15,
+            10,
+            5
+          ],
+          "raw": "{\"thresholds\":[15,10,5]}",
+          "input_tokens": 754,
+          "output_tokens": 13
+        },
+        {
+          "key": "809/blank/2/A",
+          "valid": true,
+          "decision": [
+            10,
+            8,
+            5
+          ],
+          "raw": "{\"thresholds\":[10,8,5]}",
+          "input_tokens": 477,
+          "output_tokens": 12
+        },
+        {
+          "key": "117/notes/2/current",
+          "valid": true,
+          "decision": [
+            25,
+            12,
+            4
+          ],
+          "raw": "{\"thresholds\":[25,12,4]}",
+          "input_tokens": 750,
+          "output_tokens": 13
+        },
+        {
+          "key": "809/blank/2/placebo",
+          "valid": true,
+          "decision": [
+            15,
+            10,
+            15
+          ],
+          "raw": "{\"thresholds\":[15,10,15]}",
+          "input_tokens": 484,
+          "output_tokens": 14
+        },
+        {
+          "key": "117/notes/2/A",
+          "valid": true,
+          "decision": [
+            25,
+            10,
+            8
+          ],
+          "raw": "{\"thresholds\":[25,10,8]}",
+          "input_tokens": 759,
+          "output_tokens": 13
+        }
+      ]
+    }
+  ],
+  "model": {
+    "model": "Qwen2.5-7B-Instruct",
+    "precision": "int4 group 64, BF16 embeddings/head",
+    "gpu": "NVIDIA A100-PCIE-40GB MIG 2g.10gb",
+    "torch": "2.15.0+cu132",
+    "transformers": "5.27.1",
+    "cuda": "13.2",
+    "load_seconds": 11.817
+  },
+  "revision": "a09a35458c702b33eeacc393d103063234e8bc28",
+  "peak_mib": 6489.4,
+  "job": "3943",
+  "seconds": 212.83
+}
