@@ -8,6 +8,16 @@ Three classic browser games — **Tetris**, **Alien Shooter**, and **Chess** —
 - SPA deep-linking (`/`, `/play/tetris`, `/play/alien-shooter`, `/play/chess`) with security headers and JSON API endpoints (`/api/health`, `/api/games`)
 - Responsive desktop and mobile layouts
 
+## Play online
+
+**[Launch Arcade Trio](https://arcade-trio.tuanngoccs50.workers.dev/)** — the public production release is hosted on Cloudflare Workers. No installation or account is required.
+
+- [Tetris](https://arcade-trio.tuanngoccs50.workers.dev/play/tetris)
+- [Alien Shooter](https://arcade-trio.tuanngoccs50.workers.dev/play/alien-shooter)
+- [Chess](https://arcade-trio.tuanngoccs50.workers.dev/play/chess)
+
+High scores and match records are stored in your browser, not a shared online leaderboard.
+
 ## Games
 
 ### 1. Tetris (`/play/tetris`)

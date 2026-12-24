@@ -7,15 +7,17 @@ A collection of independent software experiments and portfolio projects. Each pr
 | [Harness Atlas](harness-atlas/) | Interactive 3D engineering catalog for wire-harness protection systems | [Setup and usage](harness-atlas/README.md) |
 | [Comma Lab](comma-lab/) | Semantic dashcam compression and experiments for the comma.ai video compression challenge | [Lab overview](comma-lab/README.md) · [Technical write-up](comma-lab/writeup/README.md) |
 | [Lab Relay](lab-relay/) | Play a scripted research race and inspect a frozen Qwen model’s editor handoffs | [Run the demo](lab-relay/README.md) · [Qwen pilot](lab-relay/editors/README.md) |
-| [Arcade Trio](arcade-trio/) | Three classic browser games — Tetris, Alien Shooter, and Chess — served from a unified Cloudflare Workers hub | [Play and deploy](arcade-trio/README.md) |
+| [Arcade Trio](arcade-trio/) | Three classic browser games — Tetris, Alien Shooter, and Chess — served from a unified Cloudflare Workers hub | [Play online](https://arcade-trio.tuanngoccs50.workers.dev/) · [Documentation](arcade-trio/README.md) |
 
 ## Play Arcade Trio
 
-From this repository's root, with Node.js and npm installed:
+**[Play online for free](https://arcade-trio.tuanngoccs50.workers.dev/)** — no installation or account required.
+
+To run locally, from this repository's root with Node.js 22.19+ and npm installed:
 
 ```bash
 cd arcade-trio
-npm install
+npm ci
 npm run dev
 ```
 
