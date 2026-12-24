@@ -4,6 +4,13 @@ Can a researcher that has revised its own strategy build a better successor? Lab
 
 Open [the pilot dashboard](editors/pilot.html) locally to inspect the 87 recorded model calls through their decisions. The revised branch lost all four first-handoff comparisons and won all four second-handoff comparisons on average. The unchanged threshold policy beat both children across all eight settings. See the [study design](PROTOCOL.md) for the proposed larger experiment.
 
+## Development studies
+
+- [Qwen3-14B diagnosis](diagnosis-ablation/README.md) compares seven prompt formats and a scripted rule.
+- [v5 policy search](v5-design/README.md) measures the gains available to a deterministic fitter under four types of drift.
+
+Run `python3 -B verify_studies.py` here to check the archived hashes, count answers and recompute the main comparisons from the saved records. This [standard-library check](verify_studies.py) uses no GPU. Each study includes instructions for a full replay.
+
 ## Play
 
 Open [index.html](index.html) from a local copy of this folder. Keep its sibling scripts and styles together. All computations run in the browser.
