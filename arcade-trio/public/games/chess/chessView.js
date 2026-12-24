@@ -150,6 +150,8 @@ export function mount(container, ctx = {}) {
   let selectedSq = null;
   let legalTargets = [];     // moves from selectedSq
   let pendingPromotion = null; // { from, to, color }
+  let promoWasOpen = false;
+  let promoReturnSq = null;
   let recordedCurrentGame = false;
 
   function playSound(name) {
@@ -461,6 +463,9 @@ export function mount(container, ctx = {}) {
 
     for (let vr = 0; vr < 8; vr += 1) {
       const r = rowIndices[vr];
+      const rowEl = document.createElement("div");
+      rowEl.className = "chess-row";
+      rowEl.setAttribute("role", "row");
       for (let vc = 0; vc < 8; vc += 1) {
         const c = colIndices[vc];
         const sq = FILES[c] + RANKS[r];
@@ -517,12 +522,21 @@ export function mount(container, ctx = {}) {
           btn.appendChild(hint);
         }
 
-        frag.appendChild(btn);
+        rowEl.appendChild(btn);
       }
+      frag.appendChild(rowEl);
     }
+
+    const focusedSq = boardEl.contains(document.activeElement)
+      ? document.activeElement.getAttribute("data-square")
+      : null;
 
     boardEl.innerHTML = "";
     boardEl.appendChild(frag);
+
+    if (!pendingPromotion && focusedSq) {
+      boardEl.querySelector(`[data-square="${focusedSq}"]`)?.focus({ preventScroll: true });
+    }
   }
 
   function renderMoves() {
@@ -560,8 +574,25 @@ export function mount(container, ctx = {}) {
   function renderPromotionModal() {
     if (!pendingPromotion) {
       promoBackdrop.hidden = true;
+      if (promoWasOpen) {
+        promoWasOpen = false;
+        const restoreSq = promoReturnSq;
+        promoReturnSq = null;
+        if (restoreSq) {
+          boardEl.querySelector(`[data-square="${restoreSq}"]`)?.focus({ preventScroll: true });
+        }
+      }
       return;
     }
+
+    const opening = !promoWasOpen;
+    if (opening) {
+      promoWasOpen = true;
+      promoReturnSq = (boardEl.contains(document.activeElement)
+        ? document.activeElement.getAttribute("data-square")
+        : null) || pendingPromotion.to || pendingPromotion.from;
+    }
+
     promoBackdrop.hidden = false;
     promoChoicesEl.innerHTML = PROMO_CHOICES.map(
       ({ type, label }) => `
@@ -571,6 +602,10 @@ export function mount(container, ctx = {}) {
         </button>
       `
     ).join("");
+
+    if (opening) {
+      promoChoicesEl.querySelector("[data-promote]")?.focus({ preventScroll: true });
+    }
   }
 
   function render() {
@@ -705,6 +740,7 @@ export function mount(container, ctx = {}) {
   function startNewGame() {
     cancelPendingAI();
     pendingPromotion = null;
+    promoReturnSq = null;
     clearSelection();
     recordedCurrentGame = false;
     engine.reset();
@@ -716,6 +752,7 @@ export function mount(container, ctx = {}) {
     if (unmounted || recordedCurrentGame) return;
     cancelPendingAI();
     pendingPromotion = null;
+    promoReturnSq = null;
     clearSelection();
 
     const histLen = engine.getHistory().length;
@@ -784,6 +821,7 @@ export function mount(container, ctx = {}) {
       cancelPendingAI();
       mode = nextMode;
       pendingPromotion = null;
+      promoReturnSq = null;
       clearSelection();
       render();
       if (mode === "ai") {
@@ -824,6 +862,26 @@ export function mount(container, ctx = {}) {
 
   function onKeyDown(e) {
     if (unmounted) return;
+    if (e.key === "Tab" && pendingPromotion) {
+      const focusable = Array.from(promoBackdrop.querySelectorAll("button:not(:disabled)"));
+      if (focusable.length === 0) {
+        e.preventDefault();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      if (e.shiftKey) {
+        if (active === first || !promoBackdrop.contains(active)) {
+          e.preventDefault();
+          last.focus({ preventScroll: true });
+        }
+      } else if (active === last || !promoBackdrop.contains(active)) {
+        e.preventDefault();
+        first.focus({ preventScroll: true });
+      }
+      return;
+    }
     if (e.key === "Escape") {
       if (pendingPromotion) {
         pendingPromotion = null;

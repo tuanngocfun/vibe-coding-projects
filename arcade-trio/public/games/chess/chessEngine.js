@@ -155,9 +155,12 @@ export class ChessEngine {
     if (typeof fen !== "string") {
       throw new Error("Invalid FEN: expected string");
     }
-    const parts = fen.trim().split(/\s+/);
-    if (parts.length < 4) {
-      throw new Error(`Invalid FEN: expected at least 4 fields, got "${fen}"`);
+    if (/[\t\n\r\f\v]/.test(fen)) {
+      throw new Error("Invalid FEN: unexpected whitespace character");
+    }
+    const parts = fen.trim().split(" ");
+    if (parts.length < 4 || parts.length > 6 || parts.some((p) => p.length === 0)) {
+      throw new Error(`Invalid FEN: expected 4 to 6 single-space-separated fields, got "${fen}"`);
     }
 
     const [placement, active, castlingStr, epStr, halfStr = "0", fullStr = "1"] = parts;
@@ -168,6 +171,8 @@ export class ChessEngine {
 
     const nextBoard = new Int8Array(64);
     const nextKings = [-1, -1];
+    let whitePawns = 0;
+    let blackPawns = 0;
 
     for (let r = 0; r < 8; r += 1) {
       let c = 0;
@@ -180,10 +185,23 @@ export class ChessEngine {
           if (!code || c >= 8) {
             throw new Error(`Invalid FEN character "${ch}" in row "${rows[r]}"`);
           }
+          const type = code & 7;
+          const isBlack = (code & BLACK_FLAG) !== 0;
+          if (type === TYPE_PAWN) {
+            if (r === 0 || r === 7) {
+              throw new Error(`Invalid FEN: pawn on rank ${8 - r}`);
+            }
+            if (isBlack) blackPawns += 1;
+            else whitePawns += 1;
+          }
           const idx = (r << 3) | c;
           nextBoard[idx] = code;
-          if ((code & 7) === TYPE_KING) {
-            nextKings[(code & BLACK_FLAG) ? 1 : 0] = idx;
+          if (type === TYPE_KING) {
+            const kColor = isBlack ? 1 : 0;
+            if (nextKings[kColor] !== -1) {
+              throw new Error(`Invalid FEN: duplicate ${kColor === 0 ? "white" : "black"} king`);
+            }
+            nextKings[kColor] = idx;
           }
           c += 1;
         }
@@ -191,6 +209,10 @@ export class ChessEngine {
       if (c !== 8) {
         throw new Error(`Invalid FEN row width in "${rows[r]}"`);
       }
+    }
+
+    if (whitePawns > 8 || blackPawns > 8) {
+      throw new Error("Invalid FEN: too many pawns for one side");
     }
 
     if (nextKings[0] === -1 || nextKings[1] === -1) {
@@ -201,38 +223,84 @@ export class ChessEngine {
       throw new Error(`Invalid FEN active color: "${active}"`);
     }
 
+    const nextTurn = active === "w" ? 0 : 1;
+
     let nextCastling = 0;
     if (castlingStr !== "-") {
       for (let i = 0; i < castlingStr.length; i += 1) {
         const ch = castlingStr[i];
-        if (ch === "K") nextCastling |= CASTLE_WK;
-        else if (ch === "Q") nextCastling |= CASTLE_WQ;
-        else if (ch === "k") nextCastling |= CASTLE_BK;
-        else if (ch === "q") nextCastling |= CASTLE_BQ;
-        else throw new Error(`Invalid FEN castling char: "${ch}"`);
+        let flag = 0;
+        if (ch === "K") flag = CASTLE_WK;
+        else if (ch === "Q") flag = CASTLE_WQ;
+        else if (ch === "k") flag = CASTLE_BK;
+        else if (ch === "q") flag = CASTLE_BQ;
+        else throw new Error(`Invalid FEN: castling char "${ch}"`);
+        if (nextCastling & flag) {
+          throw new Error(`Invalid FEN: duplicate castling char "${ch}"`);
+        }
+        nextCastling |= flag;
       }
+    }
+
+    if ((nextCastling & CASTLE_WK) && (nextKings[0] !== 60 || nextBoard[63] !== TYPE_ROOK)) {
+      throw new Error("Invalid FEN: white kingside castling requires Ke1 and Rh1");
+    }
+    if ((nextCastling & CASTLE_WQ) && (nextKings[0] !== 60 || nextBoard[56] !== TYPE_ROOK)) {
+      throw new Error("Invalid FEN: white queenside castling requires Ke1 and Ra1");
+    }
+    if ((nextCastling & CASTLE_BK) && (nextKings[1] !== 4 || nextBoard[7] !== (TYPE_ROOK | BLACK_FLAG))) {
+      throw new Error("Invalid FEN: black kingside castling requires ke8 and rh8");
+    }
+    if ((nextCastling & CASTLE_BQ) && (nextKings[1] !== 4 || nextBoard[0] !== (TYPE_ROOK | BLACK_FLAG))) {
+      throw new Error("Invalid FEN: black queenside castling requires ke8 and ra8");
+    }
+
+    if (!/^0$|^[1-9]\d*$/.test(halfStr)) {
+      throw new Error(`Invalid FEN: halfmove clock "${halfStr}"`);
+    }
+    if (!/^[1-9]\d*$/.test(fullStr)) {
+      throw new Error(`Invalid FEN: fullmove number "${fullStr}"`);
+    }
+    const nextHalf = Number(halfStr);
+    const nextFull = Number(fullStr);
+    if (!Number.isSafeInteger(nextHalf) || nextHalf < 0) {
+      throw new Error(`Invalid FEN: halfmove clock "${halfStr}"`);
+    }
+    if (!Number.isSafeInteger(nextFull) || nextFull < 1) {
+      throw new Error(`Invalid FEN: fullmove number "${fullStr}"`);
     }
 
     let nextEP = -1;
     if (epStr !== "-") {
       nextEP = sqToIndex(epStr);
-      if (nextEP < 0) {
-        throw new Error(`Invalid FEN en passant square: "${epStr}"`);
+      const expectedRank = nextTurn === 0 ? 2 : 5; // rank 6 for White, rank 3 for Black
+      if (nextEP < 0 || (nextEP >> 3) !== expectedRank) {
+        throw new Error(`Invalid FEN: en passant square "${epStr}"`);
+      }
+      const pushedPawnSq = nextTurn === 0 ? nextEP + 8 : nextEP - 8;
+      const originSq = nextTurn === 0 ? nextEP - 8 : nextEP + 8;
+      const expectedOppPawn = nextTurn === 0 ? (BLACK_FLAG | TYPE_PAWN) : TYPE_PAWN;
+      if (nextBoard[nextEP] !== 0) {
+        throw new Error(`Invalid FEN: en passant square "${epStr}" is occupied`);
+      }
+      if (nextBoard[originSq] !== 0) {
+        throw new Error("Invalid FEN: en passant origin square is occupied");
+      }
+      if (nextBoard[pushedPawnSq] !== expectedOppPawn) {
+        throw new Error(`Invalid FEN: en passant square "${epStr}" lacks opponent pawn`);
+      }
+      if (nextHalf !== 0) {
+        throw new Error("Invalid FEN: halfmove clock must be 0 when en passant square is set");
       }
     }
 
-    const nextHalf = Number.parseInt(halfStr, 10);
-    const nextFull = Number.parseInt(fullStr, 10);
-    if (!Number.isFinite(nextHalf) || nextHalf < 0) {
-      throw new Error(`Invalid FEN halfmove clock: "${halfStr}"`);
-    }
-    if (!Number.isFinite(nextFull) || nextFull < 1) {
-      throw new Error(`Invalid FEN fullmove number: "${fullStr}"`);
+    if (this._isSquareAttacked(nextKings[nextTurn ^ 1], nextTurn, nextBoard)) {
+      throw new Error("Invalid FEN: non-moving side's king is in check");
     }
 
     this._board = nextBoard;
     this._kingSq = nextKings;
-    this._turn = active === "w" ? 0 : 1;
+    this._turn = nextTurn;
     this._castling = nextCastling;
     this._ep = nextEP;
     this._halfmove = nextHalf;
@@ -300,8 +368,7 @@ export class ChessEngine {
     return sq >= 0 ? indexToSq(sq) : null;
   }
 
-  _isSquareAttacked(sq, byColor) {
-    const board = this._board;
+  _isSquareAttacked(sq, byColor, board = this._board) {
     const r = sq >> 3;
     const c = sq & 7;
     const oppFlag = byColor === 1 ? BLACK_FLAG : 0;

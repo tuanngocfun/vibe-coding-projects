@@ -225,7 +225,13 @@ function quiescence(engine, alpha, beta, qDepth) {
 }
 
 function negamax(engine, depth, alpha, beta, ply, qMax) {
-  if (engine._halfmove >= 100) return 0;
+  if (engine._halfmove >= 100) {
+    // Checkmate delivered on the 100th halfmove takes precedence over the 50-move draw
+    if (!engine._hasAnyLegalMove() && engine._inCheck(engine._turn)) {
+      return -(MATE_SCORE - ply);
+    }
+    return 0;
+  }
 
   if (depth === 0) {
     return qMax > 0 ? quiescence(engine, alpha, beta, qMax) : evaluate(engine);

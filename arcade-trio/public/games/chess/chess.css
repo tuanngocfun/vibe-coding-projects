@@ -166,6 +166,10 @@
   -webkit-user-select: none;
 }
 
+.chess-view .chess-row {
+  display: contents;
+}
+
 .chess-view .chess-square {
   position: relative;
   width: 100%;
@@ -183,8 +187,9 @@
 }
 
 .chess-view .chess-square:focus-visible {
-  outline: 2px solid var(--ch-gold-bright);
-  outline-offset: -2px;
+  outline: 3px solid var(--ch-gold-bright);
+  outline-offset: -3px;
+  box-shadow: inset 0 0 0 4px #1c1103;
   z-index: 4;
 }
 
@@ -373,6 +378,12 @@
   background: rgba(245, 158, 11, 0.28);
   border-color: var(--ch-gold-bright);
   transform: translateY(-2px);
+}
+
+.chess-view .chess-promo-btn:focus-visible {
+  outline: 2px solid var(--ch-gold-bright);
+  outline-offset: 2px;
+  border-color: var(--ch-gold-bright);
 }
 
 .chess-view .chess-promo-icon {
@@ -600,6 +611,13 @@
   cursor: not-allowed;
 }
 
+.chess-view .chess-seg-btn:focus-visible {
+  outline: 2px solid var(--ch-gold-bright);
+  outline-offset: 2px;
+  position: relative;
+  z-index: 2;
+}
+
 /* Action buttons */
 .chess-view .chess-actions {
   display: grid;
@@ -632,6 +650,11 @@
 .chess-view .chess-btn:disabled {
   opacity: 0.42;
   cursor: not-allowed;
+}
+
+.chess-view .chess-btn:focus-visible {
+  outline: 2px solid var(--ch-gold-bright);
+  outline-offset: 2px;
 }
 
 .chess-view .chess-btn-primary {
