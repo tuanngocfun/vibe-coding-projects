@@ -1,0 +1,139 @@
+const GAMES = Object.freeze([
+  {
+    id: "tetris",
+    title: "Tetris",
+    route: "/play/tetris",
+    genre: "Puzzle",
+    summary: "Stack falling tetrominoes, clear lines, and chase combo multipliers as gravity accelerates."
+  },
+  {
+    id: "alien-shooter",
+    title: "Alien Shooter",
+    route: "/play/alien-shooter",
+    genre: "Action",
+    summary: "Pilot a neon interceptor through escalating alien waves, power-ups, and boss formations."
+  },
+  {
+    id: "chess",
+    title: "Chess",
+    route: "/play/chess",
+    genre: "Strategy",
+    summary: "Classic 8×8 chess with full ruleset, castling, en passant, promotion, and local AI or 2-player modes."
+  }
+]);
+
+const SECURITY_HEADERS = {
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "strict-origin-when-cross-origin"
+};
+
+function withSecurityHeaders(response) {
+  const headers = new Headers(response.headers);
+  for (const [key, value] of Object.entries(SECURITY_HEADERS)) {
+    headers.set(key, value);
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers
+  });
+}
+
+function jsonResponse(payload, status = 200, method = "GET", extraHeaders = {}) {
+  const headers = new Headers({
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+    ...SECURITY_HEADERS,
+    ...extraHeaders
+  });
+  return new Response(method === "HEAD" ? null : JSON.stringify(payload), {
+    status,
+    headers
+  });
+}
+
+function methodNotAllowed(method, allow = "GET, HEAD", isApi = false) {
+  const headers = {
+    Allow: allow,
+    ...SECURITY_HEADERS
+  };
+  if (isApi) {
+    return jsonResponse({ error: "Method Not Allowed" }, 405, method, { Allow: allow });
+  }
+  return new Response(method === "HEAD" ? null : "Method Not Allowed", {
+    status: 405,
+    headers: {
+      ...headers,
+      "Content-Type": "text/plain; charset=utf-8"
+    }
+  });
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const { pathname } = url;
+    const method = request.method.toUpperCase();
+    const isReadMethod = method === "GET" || method === "HEAD";
+
+    // API routes
+    if (pathname === "/api/health") {
+      if (!isReadMethod) {
+        return methodNotAllowed(method, "GET, HEAD", true);
+      }
+      return jsonResponse(
+        {
+          ok: true,
+          service: "arcade-trio",
+          games: GAMES.map((g) => g.id),
+          timestamp: new Date().toISOString()
+        },
+        200,
+        method
+      );
+    }
+
+    if (pathname === "/api/games") {
+      if (!isReadMethod) {
+        return methodNotAllowed(method, "GET, HEAD", true);
+      }
+      return jsonResponse(GAMES, 200, method);
+    }
+
+    if (pathname === "/api" || pathname.startsWith("/api/")) {
+      return jsonResponse({ error: "Not Found" }, 404, method);
+    }
+
+    // Non-API routes only allow GET/HEAD
+    if (!isReadMethod) {
+      return methodNotAllowed(method, "GET, HEAD", false);
+    }
+
+    // SPA fallback to index.html via static assets binding
+    const indexRequest = new Request(new URL("/index.html", request.url), {
+      method: "GET",
+      headers: request.headers
+    });
+
+    if (!env?.ASSETS?.fetch) {
+      return new Response(method === "HEAD" ? null : "Assets binding unavailable", {
+        status: 500,
+        headers: {
+          "Content-Type": "text/plain; charset=utf-8",
+          ...SECURITY_HEADERS
+        }
+      });
+    }
+
+    const assetResponse = await env.ASSETS.fetch(indexRequest);
+    const wrapped = withSecurityHeaders(assetResponse);
+    if (method === "HEAD") {
+      return new Response(null, {
+        status: wrapped.status,
+        statusText: wrapped.statusText,
+        headers: wrapped.headers
+      });
+    }
+    return wrapped;
+  }
+};

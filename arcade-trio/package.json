@@ -1,0 +1,20 @@
+{
+  "name": "arcade-trio",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Three classic browser games — Tetris, Alien Shooter, and Chess — served from a unified Cloudflare Workers arcade hub.",
+  "scripts": {
+    "dev": "wrangler dev --port 8787 --ip 127.0.0.1",
+    "deploy": "wrangler deploy",
+    "deploy:dry-run": "wrangler deploy --dry-run",
+    "test:unit": "node --test tests/unit/*.test.js",
+    "test:worker": "node --test tests/worker.test.js",
+    "test:e2e": "node tests/e2e.mjs",
+    "test": "npm run test:unit && npm run test:worker && npm run test:e2e"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1",
+    "wrangler": "^4.177.0"
+  }
+}
