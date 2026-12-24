@@ -10,7 +10,7 @@
   --t-border-strong: var(--border-strong, rgba(226, 232, 240, 0.24));
   --t-text: var(--text-primary, #f1f5f9);
   --t-muted: var(--text-secondary, #94a3b8);
-  --t-dim: var(--text-muted, #64748b);
+  --t-dim: var(--text-muted, #94a3b8);
   --t-mono: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
 
   width: 100%;

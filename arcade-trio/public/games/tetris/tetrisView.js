@@ -217,6 +217,8 @@ export function mount(container, ctx = {}) {
   let boardCssW = 300;
   let boardCssH = 600;
   let cellSize = 30;
+  let nextCssW = 108;
+  let nextCssH = 198;
   let boardCtx = null;
   let holdCtx = null;
   let nextCtx = null;
@@ -433,11 +435,18 @@ export function mount(container, ctx = {}) {
     boardCtx = configureHiDPICanvas(mainCanvas, boardCssW, boardCssH);
 
     if (isMobile) {
+      const nextBox = nextCanvas.parentElement;
+      const measuredNextW =
+        nextBox && nextBox.clientWidth > 0 ? nextBox.clientWidth - 10 : vw - 152;
+      nextCssW = Math.min(152, Math.max(96, Math.floor(measuredNextW)));
+      nextCssH = 46;
       holdCtx = configureHiDPICanvas(holdCanvas, 68, 46);
-      nextCtx = configureHiDPICanvas(nextCanvas, 152, 46);
+      nextCtx = configureHiDPICanvas(nextCanvas, nextCssW, nextCssH);
     } else {
+      nextCssW = 108;
+      nextCssH = 198;
       holdCtx = configureHiDPICanvas(holdCanvas, 108, 72);
-      nextCtx = configureHiDPICanvas(nextCanvas, 108, 198);
+      nextCtx = configureHiDPICanvas(nextCanvas, nextCssW, nextCssH);
     }
   }
 
@@ -774,8 +783,8 @@ export function mount(container, ctx = {}) {
   function renderNext(state) {
     if (!nextCtx) return;
     const isMobile = (globalThis.innerWidth || 1024) <= 760;
-    const w = isMobile ? 152 : 108;
-    const h = isMobile ? 46 : 198;
+    const w = nextCssW;
+    const h = nextCssH;
     nextCtx.clearRect(0, 0, w, h);
 
     const queue = state.next.slice(0, PREVIEW_COUNT);
@@ -956,6 +965,13 @@ export function mount(container, ctx = {}) {
     const code = event.code;
     const key = event.key;
 
+    if (
+      (code === "Space" || code === "Enter") &&
+      event.target?.closest?.("button, a, [role='button']")
+    ) {
+      return;
+    }
+
     const isNavKey =
       code === "ArrowLeft" ||
       code === "ArrowRight" ||
@@ -1043,45 +1059,96 @@ export function mount(container, ctx = {}) {
     }
   }
 
-  function onGlobalPointerEnd() {
+  const touchResetters = [];
+
+  function resetAllTouchPointers(immediate, eventTarget = null) {
+    for (let i = 0; i < touchResetters.length; i += 1) {
+      touchResetters[i](immediate, eventTarget);
+    }
+  }
+
+  function onGlobalPointerEnd(e) {
     stopTouchRepeat();
+    if (e?.type === "pointercancel") {
+      resetAllTouchPointers(true);
+    } else {
+      resetAllTouchPointers(false, e?.target);
+    }
   }
 
   root.querySelectorAll("[data-touch]").forEach((btn) => {
     const action = btn.getAttribute("data-touch");
     let pointerHandled = false;
+    let pointerResetTimer = null;
+
+    const clearPointerResetTimer = () => {
+      if (pointerResetTimer !== null) {
+        clearTrackedTimeout(pointerResetTimer);
+        pointerResetTimer = null;
+      }
+    };
+
+    const resetPointerHandled = (immediate = true, eventTarget = null) => {
+      clearPointerResetTimer();
+      const isOutside =
+        eventTarget &&
+        (typeof Node === "undefined" ||
+          !(eventTarget instanceof Node) ||
+          !btn.contains(eventTarget));
+      if (immediate || isOutside) {
+        pointerHandled = false;
+      } else if (pointerHandled) {
+        pointerResetTimer = trackTimeout(() => {
+          pointerResetTimer = null;
+          pointerHandled = false;
+        }, 0);
+      }
+    };
+
+    touchResetters.push(resetPointerHandled);
 
     const onPointerDown = (e) => {
       if (e.button !== undefined && e.button !== 0) return;
       e.preventDefault();
+      clearPointerResetTimer();
       pointerHandled = true;
       stopTouchRepeat();
       btn.classList.add("is-pressed");
       activePointerBtn = btn;
       performAction(action);
 
-      if (repeatableTouch.has(action)) {
+      if (mounted && repeatableTouch.has(action)) {
         repeatTimeout = trackTimeout(() => {
           repeatInterval = trackInterval(() => performAction(action), TOUCH_REPEAT_INTERVAL_MS);
         }, TOUCH_REPEAT_DELAY_MS);
       }
     };
 
-    const onClick = () => {
-      if (pointerHandled) {
-        pointerHandled = false;
-        return;
-      }
+    const onClick = (e) => {
+      clearPointerResetTimer();
+      const suppress = pointerHandled && Boolean(e && e.detail !== 0);
+      pointerHandled = false;
+      if (suppress) return;
       performAction(action);
     };
 
-    const onPointerCancel = () => stopTouchRepeat();
+    const onPointerCancel = () => {
+      stopTouchRepeat();
+      resetPointerHandled(true);
+    };
+
+    const onLostPointerCapture = () => {
+      stopTouchRepeat();
+      resetPointerHandled(true);
+    };
 
     btn.addEventListener("pointerdown", onPointerDown);
     btn.addEventListener("pointercancel", onPointerCancel);
+    btn.addEventListener("lostpointercapture", onLostPointerCapture);
     btn.addEventListener("click", onClick);
     buttonListeners.push({ el: btn, type: "pointerdown", handler: onPointerDown });
     buttonListeners.push({ el: btn, type: "pointercancel", handler: onPointerCancel });
+    buttonListeners.push({ el: btn, type: "lostpointercapture", handler: onLostPointerCapture });
     buttonListeners.push({ el: btn, type: "click", handler: onClick });
   });
 
