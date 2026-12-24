@@ -1,0 +1,110 @@
+const STORAGE_KEY = "arcade-trio:stats:v1";
+
+function defaultStats() {
+  return {
+    tetris: { highScore: 0, bestLines: 0 },
+    alien: { highScore: 0, bestWave: 0 },
+    chess: { wins: 0, draws: 0, losses: 0 }
+  };
+}
+
+function toNonNegInt(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num) || num < 0) return 0;
+  return Math.floor(num);
+}
+
+function normalizeStats(raw) {
+  const base = defaultStats();
+  if (!raw || typeof raw !== "object") return base;
+  return {
+    tetris: {
+      highScore: toNonNegInt(raw.tetris?.highScore),
+      bestLines: toNonNegInt(raw.tetris?.bestLines)
+    },
+    alien: {
+      highScore: toNonNegInt(raw.alien?.highScore),
+      bestWave: toNonNegInt(raw.alien?.bestWave)
+    },
+    chess: {
+      wins: toNonNegInt(raw.chess?.wins),
+      draws: toNonNegInt(raw.chess?.draws),
+      losses: toNonNegInt(raw.chess?.losses)
+    }
+  };
+}
+
+function cloneStats(stats) {
+  return {
+    tetris: { ...stats.tetris },
+    alien: { ...stats.alien },
+    chess: { ...stats.chess }
+  };
+}
+
+export function createStorage() {
+  let memoryFallback = defaultStats();
+  let pendingWrite = false;
+
+  function read() {
+    // A failed write may leave an older value readable in localStorage. Do not
+    // overwrite the newer in-memory record until persistence succeeds again.
+    if (pendingWrite) return cloneStats(memoryFallback);
+    try {
+      const raw = globalThis.localStorage?.getItem(STORAGE_KEY);
+      if (!raw) return cloneStats(memoryFallback);
+      const parsed = JSON.parse(raw);
+      const normalized = normalizeStats(parsed);
+      memoryFallback = cloneStats(normalized);
+      return normalized;
+    } catch {
+      return cloneStats(memoryFallback);
+    }
+  }
+
+  function write(stats) {
+    const normalized = normalizeStats(stats);
+    memoryFallback = cloneStats(normalized);
+    try {
+      if (globalThis.localStorage) {
+        globalThis.localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
+        pendingWrite = false;
+      } else {
+        pendingWrite = true;
+      }
+    } catch {
+      // Ignore storage errors and keep the latest in-memory fallback.
+      pendingWrite = true;
+    }
+    return cloneStats(normalized);
+  }
+
+  return {
+    getStats() {
+      return read();
+    },
+    updateTetris(score, lines) {
+      const stats = read();
+      const s = toNonNegInt(score);
+      const l = toNonNegInt(lines);
+      if (s > stats.tetris.highScore) stats.tetris.highScore = s;
+      if (l > stats.tetris.bestLines) stats.tetris.bestLines = l;
+      return write(stats);
+    },
+    updateAlien(score, wave) {
+      const stats = read();
+      const s = toNonNegInt(score);
+      const w = toNonNegInt(wave);
+      if (s > stats.alien.highScore) stats.alien.highScore = s;
+      if (w > stats.alien.bestWave) stats.alien.bestWave = w;
+      return write(stats);
+    },
+    recordChess(result) {
+      const stats = read();
+      if (result === "win") stats.chess.wins += 1;
+      else if (result === "draw") stats.chess.draws += 1;
+      else if (result === "loss") stats.chess.losses += 1;
+      return write(stats);
+    }
+  };
+}
