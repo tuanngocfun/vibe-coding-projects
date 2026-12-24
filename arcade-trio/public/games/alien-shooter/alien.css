@@ -407,20 +407,29 @@
   transform: scale(0.97);
 }
 
+.alien-view .alien-btn:focus-visible,
+.alien-view a:focus-visible,
+.alien-view [role="button"]:focus-visible {
+  outline: 2px solid #34d399;
+  outline-offset: 2px;
+  border-color: rgba(110, 231, 183, 0.85);
+  box-shadow: 0 0 0 4px rgba(52, 211, 153, 0.28);
+}
+
 .alien-view .alien-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
 
 .alien-view .alien-btn-primary {
-  background: linear-gradient(125deg, #9333ea, #10b981);
+  background: linear-gradient(125deg, #7e22ce, #047857);
   border-color: rgba(52, 211, 153, 0.42);
   color: #f8fafc;
-  box-shadow: 0 6px 18px rgba(147, 51, 234, 0.26);
+  box-shadow: 0 6px 18px rgba(126, 34, 206, 0.3);
 }
 
 .alien-view .alien-btn-primary:hover:not(:disabled) {
-  background: linear-gradient(125deg, #a855f7, #34d399);
+  background: linear-gradient(125deg, #6b21a8, #065f46);
   border-color: rgba(110, 231, 183, 0.72);
 }
 
