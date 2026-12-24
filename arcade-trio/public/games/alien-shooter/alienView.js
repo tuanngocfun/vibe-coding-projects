@@ -446,6 +446,13 @@ export function mount(container, ctx = {}) {
     if (isEditableTarget(event.target)) return;
 
     const code = event.code;
+    if (
+      (code === "Space" || code === "Enter") &&
+      event.target?.closest?.("button, a, [role='button']")
+    ) {
+      return;
+    }
+
     const isNavKey =
       code === "ArrowLeft" ||
       code === "ArrowRight" ||

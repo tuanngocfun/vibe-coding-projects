@@ -15,6 +15,7 @@ export const SPREAD_ANGLE = 0.23;
 export const INVULN_DURATION = 1.5;
 export const WAVE_BANNER_DURATION = 1.85;
 export const MAX_DT = 0.05;
+export const MAX_SUBSTEP = 1 / 120;
 
 export const POWERUP_TYPES = Object.freeze(["spread", "shield", "multiplier"]);
 
@@ -52,11 +53,23 @@ function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
 }
 
-function circlesOverlap(ax, ay, ar, bx, by, br) {
-  const dx = ax - bx;
-  const dy = ay - by;
+export function sweptCirclesOverlap(ax0, ay0, ax1, ay1, ar, bx0, by0, bx1, by1, br) {
   const r = ar + br;
-  return dx * dx + dy * dy <= r * r;
+  const rSq = r * r;
+  const d0x = ax0 - bx0;
+  const d0y = ay0 - by0;
+  const vx = (ax1 - ax0) - (bx1 - bx0);
+  const vy = (ay1 - ay0) - (by1 - by0);
+  const vSq = vx * vx + vy * vy;
+
+  if (vSq <= 1e-12) {
+    return d0x * d0x + d0y * d0y <= rSq;
+  }
+
+  const t = clamp(-(d0x * vx + d0y * vy) / vSq, 0, 1);
+  const cx = d0x + t * vx;
+  const cy = d0y + t * vy;
+  return cx * cx + cy * cy <= rSq;
 }
 
 export class AlienEngine {
@@ -552,6 +565,8 @@ export class AlienEngine {
 
   _updatePlayer(dt) {
     const p = this.player;
+    p.prevX = p.x;
+    p.prevY = p.y;
     let vx = 0;
     let vy = 0;
 
@@ -608,9 +623,24 @@ export class AlienEngine {
 
     for (let i = this.powerupItems.length - 1; i >= 0; i -= 1) {
       const item = this.powerupItems[i];
+      const prevX = item.x;
+      const prevY = item.y;
       item.y += item.vy * dt;
       item.age += dt;
-      if (circlesOverlap(item.x, item.y, item.radius, this.player.x, this.player.y, this.player.radius + 6)) {
+      if (
+        sweptCirclesOverlap(
+          prevX,
+          prevY,
+          item.x,
+          item.y,
+          item.radius,
+          this.player.prevX ?? this.player.x,
+          this.player.prevY ?? this.player.y,
+          this.player.x,
+          this.player.y,
+          this.player.radius + 6
+        )
+      ) {
         this.powerupItems.splice(i, 1);
         this._applyPowerup(item.type);
         continue;
@@ -624,6 +654,8 @@ export class AlienEngine {
   _updateEnemies(dt) {
     for (let i = 0; i < this.enemies.length; i += 1) {
       const enemy = this.enemies[i];
+      enemy.prevX = enemy.x;
+      enemy.prevY = enemy.y;
       enemy.phase += dt * enemy.freq;
       if (enemy.hitFlash > 0) enemy.hitFlash = Math.max(0, enemy.hitFlash - dt);
 
@@ -635,6 +667,14 @@ export class AlienEngine {
         if (enemy.y > WORLD_HEIGHT + 38) {
           enemy.y = -36;
           enemy.baseX = 52 + this.rng() * (WORLD_WIDTH - 104);
+          enemy.x = clamp(
+            enemy.baseX + Math.sin(enemy.phase) * enemy.amp,
+            enemy.width * 0.6,
+            WORLD_WIDTH - enemy.width * 0.6
+          );
+          enemy.vx = 0;
+          enemy.prevX = enemy.x;
+          enemy.prevY = enemy.y;
         }
       } else if (enemy.type === "striker") {
         if (enemy.entering && enemy.y < enemy.targetY) {
@@ -691,6 +731,8 @@ export class AlienEngine {
   _updateBullets(dt) {
     for (let i = this.bullets.length - 1; i >= 0; i -= 1) {
       const b = this.bullets[i];
+      b.prevX = b.x;
+      b.prevY = b.y;
       b.x += b.vx * dt;
       b.y += b.vy * dt;
       if (b.y < -20 || b.x < -20 || b.x > WORLD_WIDTH + 20) {
@@ -700,6 +742,8 @@ export class AlienEngine {
 
     for (let i = this.enemyBullets.length - 1; i >= 0; i -= 1) {
       const b = this.enemyBullets[i];
+      b.prevX = b.x;
+      b.prevY = b.y;
       b.x += b.vx * dt;
       b.y += b.vy * dt;
       if (b.y > WORLD_HEIGHT + 24 || b.x < -24 || b.x > WORLD_WIDTH + 24) {
@@ -709,13 +753,33 @@ export class AlienEngine {
   }
 
   _resolveCollisions() {
+    const px0 = this.player.prevX ?? this.player.x;
+    const py0 = this.player.prevY ?? this.player.y;
+    const px1 = this.player.x;
+    const py1 = this.player.y;
+
     // Player bullets vs enemies
     for (let bi = this.bullets.length - 1; bi >= 0; bi -= 1) {
       const b = this.bullets[bi];
+      const bx0 = b.prevX ?? b.x;
+      const by0 = b.prevY ?? b.y;
       let hit = false;
       for (let ei = this.enemies.length - 1; ei >= 0; ei -= 1) {
         const e = this.enemies[ei];
-        if (circlesOverlap(b.x, b.y, b.radius, e.x, e.y, e.radius)) {
+        if (
+          sweptCirclesOverlap(
+            bx0,
+            by0,
+            b.x,
+            b.y,
+            b.radius,
+            e.prevX ?? e.x,
+            e.prevY ?? e.y,
+            e.x,
+            e.y,
+            e.radius
+          )
+        ) {
           hit = true;
           const destroyed = this._damageEnemy(e, b.damage);
           if (destroyed) {
@@ -733,7 +797,20 @@ export class AlienEngine {
     if (this.status === "playing") {
       for (let bi = this.enemyBullets.length - 1; bi >= 0; bi -= 1) {
         const b = this.enemyBullets[bi];
-        if (circlesOverlap(b.x, b.y, b.radius, this.player.x, this.player.y, this.player.radius - 2)) {
+        if (
+          sweptCirclesOverlap(
+            b.prevX ?? b.x,
+            b.prevY ?? b.y,
+            b.x,
+            b.y,
+            b.radius,
+            px0,
+            py0,
+            px1,
+            py1,
+            this.player.radius - 2
+          )
+        ) {
           this.enemyBullets.splice(bi, 1);
           this._damagePlayer();
           if (this.status !== "playing") break;
@@ -745,7 +822,20 @@ export class AlienEngine {
     if (this.status === "playing") {
       for (let ei = this.enemies.length - 1; ei >= 0; ei -= 1) {
         const e = this.enemies[ei];
-        if (circlesOverlap(e.x, e.y, e.radius * 0.85, this.player.x, this.player.y, this.player.radius)) {
+        if (
+          sweptCirclesOverlap(
+            e.prevX ?? e.x,
+            e.prevY ?? e.y,
+            e.x,
+            e.y,
+            e.radius * 0.85,
+            px0,
+            py0,
+            px1,
+            py1,
+            this.player.radius
+          )
+        ) {
           const prevInvuln = this.player.invulnTimer;
           this._damagePlayer();
           if (prevInvuln <= 0 && e.type !== "boss") {
@@ -767,6 +857,7 @@ export class AlienEngine {
       if (this.shakeTimer === 0) this.shakeIntensity = 0;
     }
 
+    const particleDrag = Math.pow(0.96, dt * 60);
     for (let i = this.particles.length - 1; i >= 0; i -= 1) {
       const p = this.particles[i];
       p.life -= dt;
@@ -776,10 +867,11 @@ export class AlienEngine {
       }
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      p.vx *= 0.96;
-      p.vy *= 0.96;
+      p.vx *= particleDrag;
+      p.vy *= particleDrag;
     }
 
+    const popupDrag = Math.pow(0.92, dt * 60);
     for (let i = this.popups.length - 1; i >= 0; i -= 1) {
       const pop = this.popups[i];
       pop.life -= dt;
@@ -788,8 +880,17 @@ export class AlienEngine {
         continue;
       }
       pop.y += pop.vy * dt;
-      pop.vy *= 0.92;
+      pop.vy *= popupDrag;
     }
+  }
+
+  _step(subDt) {
+    this._updatePlayer(subDt);
+    this._updatePowerups(subDt);
+    this._updateEnemies(subDt);
+    this._updateBullets(subDt);
+    this._resolveCollisions();
+    this._updateEffects(subDt);
   }
 
   update(rawDt) {
@@ -797,14 +898,17 @@ export class AlienEngine {
     if (!Number.isFinite(rawDt) || rawDt <= 0) return;
 
     const dt = Math.min(rawDt, MAX_DT);
-    this.elapsed += dt;
+    const steps = Math.max(1, Math.ceil(dt / MAX_SUBSTEP));
+    const subDt = dt / steps;
 
-    this._updatePlayer(dt);
-    this._updatePowerups(dt);
-    this._updateEnemies(dt);
-    this._updateBullets(dt);
-    this._resolveCollisions();
-    this._updateEffects(dt);
+    let completedSteps = 0;
+    for (let i = 0; i < steps; i += 1) {
+      if (this.status !== "playing") break;
+      this._step(subDt);
+      completedSteps += 1;
+    }
+
+    this.elapsed += completedSteps === steps ? dt : subDt * completedSteps;
 
     if (this.status === "playing" && this.enemies.length === 0) {
       const clearedWave = this.wave;

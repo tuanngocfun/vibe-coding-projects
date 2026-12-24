@@ -329,3 +329,38 @@ test("game over triggers on spawn collision and restart resets cleanly", () => {
     }
   }
 });
+
+test("hardDrop emits valid drop metadata and subsequent lock for all 7 tetrominoes across rotations 0-3", () => {
+  for (const type of PIECE_TYPES) {
+    for (let rotation = 0; rotation < 4; rotation += 1) {
+      const engine = new TetrisEngine({ rng: createSeededRng(42) });
+      const startX = PIECES[type].spawnX;
+      const startY = PIECES[type].spawnY;
+      forceCurrentPiece(engine, type, startX, startY, rotation);
+
+      const expectedEndY = engine.getGhostY();
+      const expectedDropped = expectedEndY - startY;
+      assert.ok(expectedDropped > 0, `Expected positive drop distance for ${type} rot ${rotation}`);
+
+      const result = engine.hardDrop();
+      assert.equal(result.dropped, expectedDropped, `${type} rot ${rotation} dropped mismatch`);
+      assert.equal(result.scoreDelta, expectedDropped * 2, `${type} rot ${rotation} scoreDelta mismatch`);
+      assert.ok(result.events.length >= 2, `${type} rot ${rotation} expected drop + lock events`);
+
+      const dropEv = result.events[0];
+      assert.equal(dropEv.type, "drop");
+      assert.equal(dropEv.pieceType, type);
+      assert.equal(dropEv.startY, startY);
+      assert.equal(dropEv.endY, expectedEndY);
+      assert.equal(dropEv.dropped, expectedDropped);
+      assert.equal(dropEv.rotation, rotation);
+      assert.equal(dropEv.x, startX);
+      assert.equal(dropEv.cells.length, 4);
+
+      const lockEv = result.events[1];
+      assert.equal(lockEv.type, "lock");
+      assert.equal(lockEv.pieceType, type);
+      assert.equal(lockEv.cells.length, 4);
+    }
+  }
+});

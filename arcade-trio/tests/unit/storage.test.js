@@ -1,24 +1,28 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createStorage } from "../../public/js/storage.js";
+import { createSound } from "../../public/js/sound.js";
 
-test("failed storage writes cannot replace current stats with a stale persisted record", (t) => {
+function withMockLocalStorage(t, mock) {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
   t.after(() => {
     if (descriptor) Object.defineProperty(globalThis, "localStorage", descriptor);
     else delete globalThis.localStorage;
   });
-
-  let persisted = JSON.stringify({ tetris: { highScore: 10, bestLines: 2 } });
-  let writable = false;
   Object.defineProperty(globalThis, "localStorage", {
     configurable: true,
-    value: {
-      getItem() { return persisted; },
-      setItem(_key, value) {
-        if (!writable) throw new Error("QuotaExceededError");
-        persisted = value;
-      }
+    value: mock
+  });
+}
+
+test("failed storage writes cannot replace current stats with a stale persisted record", (t) => {
+  let persisted = JSON.stringify({ tetris: { highScore: 10, bestLines: 2 } });
+  let writable = false;
+  withMockLocalStorage(t, {
+    getItem() { return persisted; },
+    setItem(_key, value) {
+      if (!writable) throw new Error("QuotaExceededError");
+      persisted = value;
     }
   });
   const storage = createStorage();
@@ -27,7 +31,10 @@ test("failed storage writes cannot replace current stats with a stale persisted 
   assert.deepEqual(storage.getStats().tetris, { highScore: 99, bestLines: 5 });
   storage.recordChess("win");
   storage.recordChess("win");
-  assert.equal(storage.getStats().chess.wins, 2);
+  storage.recordChess("draw");
+  storage.recordChess("loss");
+  storage.recordChess("invalid");
+  assert.deepEqual(storage.getStats().chess, { wins: 2, draws: 1, losses: 1 });
   assert.equal(JSON.parse(persisted).tetris.highScore, 10);
 
   // Once storage becomes writable again, the next update persists all pending
@@ -35,6 +42,55 @@ test("failed storage writes cannot replace current stats with a stale persisted 
   writable = true;
   storage.updateAlien(50, 2);
   assert.deepEqual(createStorage().getStats(), storage.getStats());
-  assert.equal(JSON.parse(persisted).chess.wins, 2);
+  assert.deepEqual(JSON.parse(persisted).chess, { wins: 2, draws: 1, losses: 1 });
   assert.deepEqual(JSON.parse(persisted).tetris, { highScore: 99, bestLines: 5 });
+});
+
+test("storage safely handles throwing getItem and recovers in memory", (t) => {
+  withMockLocalStorage(t, {
+    getItem() { throw new Error("SecurityError"); },
+    setItem() { throw new Error("SecurityError"); }
+  });
+
+  const storage = createStorage();
+  assert.deepEqual(storage.getStats(), {
+    tetris: { highScore: 0, bestLines: 0 },
+    alien: { highScore: 0, bestWave: 0 },
+    chess: { wins: 0, draws: 0, losses: 0 }
+  });
+  storage.recordChess("draw");
+  storage.recordChess("loss");
+  assert.deepEqual(storage.getStats().chess, { wins: 0, draws: 1, losses: 1 });
+});
+
+test("sound safely handles failing localStorage and keeps mute state in memory", (t) => {
+  withMockLocalStorage(t, {
+    getItem() { throw new Error("SecurityError"); },
+    setItem() { throw new Error("QuotaExceededError"); }
+  });
+
+  const sound = createSound();
+  assert.equal(sound.isMuted(), false);
+  assert.equal(sound.toggleMute(), true);
+  assert.equal(sound.isMuted(), true);
+  assert.equal(sound.setMuted(false), false);
+  assert.equal(sound.isMuted(), false);
+
+  // Even when getItem keeps returning a stale value after failed setItem,
+  // in-memory mute state must remain authoritative.
+  let stale = "0";
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: {
+      getItem() { return stale; },
+      setItem() { throw new Error("QuotaExceededError"); }
+    }
+  });
+  const soundStale = createSound();
+  assert.equal(soundStale.isMuted(), false);
+  assert.equal(soundStale.toggleMute(), true);
+  assert.equal(soundStale.isMuted(), true);
+  stale = "1";
+  assert.equal(soundStale.setMuted(false), false);
+  assert.equal(soundStale.isMuted(), false);
 });

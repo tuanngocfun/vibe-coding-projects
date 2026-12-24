@@ -10,7 +10,10 @@ import {
   FIRE_COOLDOWN,
   POWERUP_DURATIONS,
   ENEMY_CONFIG,
-  MAX_DT
+  MAX_DT,
+  MAX_SUBSTEP,
+  BULLET_SPEED,
+  sweptCirclesOverlap
 } from "../../public/games/alien-shooter/alienEngine.js";
 
 function makeSeededRng(seed = 42) {
@@ -311,4 +314,237 @@ test("pause freezes simulation and restart resets all state cleanly", () => {
   assert.equal(state.powerups.multiplier, 0);
   assert.ok(state.enemies.length > 0);
   assert.equal(state.boss, null);
+});
+
+test("regression: Miso tunneling repro hits for both 1x update(0.05) and 2x update(0.025)", () => {
+  for (const scenario of ["empty-enemies", "far-control-enemy"]) {
+    for (const dts of [[0.05], [0.025, 0.025]]) {
+      const engine = new AlienEngine({ rng: makeSeededRng(99) });
+      engine.enemies = [];
+      if (scenario === "far-control-enemy") {
+        engine.spawnEnemy("scout", { x: 40, y: 40, vy: 0, amp: 0 });
+      }
+      engine.player.x = 100;
+      engine.player.y = 564;
+      engine.enemyBullets = [
+        { id: 1, x: 124.5, y: 558, vx: 0, vy: 240, radius: 5 }
+      ];
+      engine.setPointerTarget(149, 564, { firing: false });
+
+      for (const dt of dts) {
+        engine.update(dt);
+      }
+
+      assert.equal(
+        engine.lives,
+        STARTING_LIVES - 1,
+        `Expected hit for ${scenario} with dts=${JSON.stringify(dts)}`
+      );
+      assert.equal(
+        engine.enemyBullets.length,
+        0,
+        `Expected bullet consumed for ${scenario} with dts=${JSON.stringify(dts)}`
+      );
+      assert.ok(
+        engine.drainEvents().some((ev) => ev.type === "player_hit"),
+        `Expected player_hit event for ${scenario} with dts=${JSON.stringify(dts)}`
+      );
+    }
+  }
+});
+
+test("regression: sweptCirclesOverlap handles cross-path, static, and parallel motion", () => {
+  // Perpendicular cross-path colliding at t=0.5 while missing at t=0 and t=1
+  assert.equal(sweptCirclesOverlap(0, 50, 100, 50, 5, 50, 0, 50, 100, 5), true);
+  // Miso exact segment
+  assert.equal(sweptCirclesOverlap(100, 564, 149, 564, 12, 124.5, 558, 124.5, 570, 5), true);
+  // Parallel miss
+  assert.equal(sweptCirclesOverlap(0, 0, 100, 0, 5, 0, 20, 100, 20, 5), false);
+  // Static hit and miss
+  assert.equal(sweptCirclesOverlap(10, 10, 10, 10, 6, 18, 10, 18, 10, 6), true);
+  assert.equal(sweptCirclesOverlap(10, 10, 10, 10, 5, 25, 10, 25, 10, 5), false);
+  // Exact edge tangency
+  assert.equal(sweptCirclesOverlap(0, 0, 0, 0, 5, 10, 0, 10, 0, 5), true);
+  assert.ok(MAX_SUBSTEP > 0 && MAX_SUBSTEP <= 1 / 120 + 1e-12);
+});
+
+test("regression: fast player bullet hits moving scout and striker at dt=0.05 and dt=0.016", () => {
+  for (const dt of [0.05, 0.016]) {
+    const steps = dt === 0.05 ? 1 : 4;
+
+    // Scout moving laterally through center at t=0.025s
+    const scoutEngine = new AlienEngine({ rng: () => 0.99 });
+    scoutEngine.enemies = [];
+    scoutEngine.spawnEnemy("scout", { x: 40, y: 40, vy: 0, amp: 0 });
+    scoutEngine.spawnEnemy("scout", {
+      x: 200,
+      baseX: 200,
+      y: 300,
+      vy: 0,
+      amp: 100,
+      freq: 6,
+      phase: -0.15
+    });
+    scoutEngine.bullets = [
+      {
+        id: 2001,
+        x: 200,
+        y: 300 + BULLET_SPEED * 1.5 * 0.025,
+        vx: 0,
+        vy: -BULLET_SPEED * 1.5,
+        radius: 4.5,
+        damage: 1
+      }
+    ];
+    stepFrames(scoutEngine, steps, dt);
+    assert.equal(scoutEngine.kills, 1, `Scout hit failed at dt=${dt}`);
+    assert.equal(scoutEngine.score, ENEMY_CONFIG.scout.score, `Scout score missing at dt=${dt}`);
+
+    // Striker (2 HP) moving laterally through center at t=0.025s
+    const strikerEngine = new AlienEngine({ rng: () => 0.99 });
+    strikerEngine.enemies = [];
+    strikerEngine.spawnEnemy("scout", { x: 40, y: 40, vy: 0, amp: 0 });
+    const striker = strikerEngine.spawnEnemy("striker", {
+      wave: 1,
+      x: 200,
+      baseX: 200,
+      y: 220,
+      targetY: 220,
+      vy: 0,
+      amp: 100,
+      freq: 6,
+      phase: -0.15,
+      entering: false,
+      fireTimer: 99
+    });
+    strikerEngine.bullets = [
+      {
+        id: 2002,
+        x: 200,
+        y: 220 + BULLET_SPEED * 1.5 * 0.025,
+        vx: 0,
+        vy: -BULLET_SPEED * 1.5,
+        radius: 4.5,
+        damage: 1
+      }
+    ];
+    stepFrames(strikerEngine, steps, dt);
+    assert.equal(striker.hp, 1, `Striker hit failed at dt=${dt}`);
+  }
+});
+
+test("regression: high-speed cross-path collision and powerup pickup succeed at dt=0.05 and dt=0.016", () => {
+  for (const dt of [0.05, 0.016]) {
+    const steps = dt === 0.05 ? 1 : 4;
+
+    // Ultra-fast vertical enemy bullet crossing horizontally-moving player
+    const bulletEngine = new AlienEngine({ rng: makeSeededRng(21) });
+    bulletEngine.enemies = [];
+    bulletEngine.spawnEnemy("scout", { x: 40, y: 40, vy: 0, amp: 0 });
+    bulletEngine.player.x = 180;
+    bulletEngine.player.y = 500;
+    bulletEngine.setPointerTarget(229, 500, { firing: false });
+    bulletEngine.enemyBullets = [
+      { id: 3001, x: 204.5, y: 500 - 10000 * 0.025, vx: 0, vy: 10000, radius: 5 }
+    ];
+    stepFrames(bulletEngine, steps, dt);
+    assert.equal(bulletEngine.lives, 2, `High-speed bullet tunneled at dt=${dt}`);
+
+    // Fast-falling powerup crossing horizontally-moving player
+    const powerupEngine = new AlienEngine({ rng: makeSeededRng(22) });
+    powerupEngine.enemies = [];
+    powerupEngine.spawnEnemy("scout", { x: 40, y: 40, vy: 0, amp: 0 });
+    powerupEngine.player.x = 180;
+    powerupEngine.player.y = 500;
+    powerupEngine.setPointerTarget(229, 500, { firing: false });
+    const item = powerupEngine.spawnPowerup(204.5, 500 - 6000 * 0.025, "spread");
+    item.vy = 6000;
+    stepFrames(powerupEngine, steps, dt);
+    assert.ok(powerupEngine.powerups.spread > 0, `Fast powerup missed at dt=${dt}`);
+    assert.equal(powerupEngine.powerupItems.length, 0, `Powerup item not consumed at dt=${dt}`);
+  }
+});
+
+test("regression: substepping stops immediately on gameover", () => {
+  const engine = new AlienEngine({ rng: makeSeededRng(33) });
+  engine.enemies = [];
+  engine.spawnEnemy("scout", { x: 40, y: 40, vy: 0, amp: 0 });
+  engine.lives = 1;
+  engine.player.x = 200;
+  engine.player.y = 500;
+  engine.enemyBullets = [
+    { id: 4001, x: 200, y: 500, vx: 0, vy: 0, radius: 6 }
+  ];
+
+  engine.update(0.05);
+  assert.equal(engine.status, "gameover");
+  assert.equal(engine.lives, 0);
+  assert.ok(engine.elapsed > 0 && engine.elapsed < 0.05, `Expected early stop, got elapsed=${engine.elapsed}`);
+  assert.equal(engine.drainEvents().filter((ev) => ev.type === "gameover").length, 1);
+});
+
+test("regression: boss wave consistency under substepping at coarse dt=0.05 vs dt=1/60", () => {
+  const runBossWave = (dt) => {
+    const engine = new AlienEngine({ rng: () => 0.99 });
+    engine.enemies = [];
+    engine.update(dt); // -> wave 2
+    engine.enemies = [];
+    engine.update(dt); // -> wave 3 (boss)
+    assert.equal(engine.wave, 3);
+    const boss = engine.getActiveBoss();
+    assert.ok(boss, `Wave 3 missing boss at dt=${dt}`);
+    assert.equal(boss.type, "boss");
+    assert.equal(boss.maxHp, ENEMY_CONFIG.boss.hp);
+
+    boss.y = boss.targetY;
+    boss.entering = false;
+    boss.fireTimer = 0.01;
+    const startX = boss.x;
+    const totalTime = 0.4;
+    const steps = Math.round(totalTime / dt);
+    stepFrames(engine, steps, dt);
+    assert.notEqual(boss.x, startX);
+    assert.ok(engine.enemyBullets.length >= 3);
+
+    return {
+      bossX: boss.x,
+      bossBullets: engine.enemyBullets.length
+    };
+  };
+
+  const coarse = runBossWave(0.05);
+  const fine = runBossWave(1 / 60);
+  assert.ok(
+    Math.abs(coarse.bossX - fine.bossX) < 1.5,
+    `Boss X diverged too far: coarse=${coarse.bossX}, fine=${fine.bossX}`
+  );
+  assert.equal(coarse.bossBullets, fine.bossBullets);
+});
+
+test("regression: scout screen-wrap updates x/prevX immediately with no phantom horizontal sweep", () => {
+  const engine = new AlienEngine({ rng: () => 0.99 });
+  engine.enemies = [];
+  const scout = engine.spawnEnemy("scout", {
+    x: 80,
+    baseX: 80,
+    y: WORLD_HEIGHT + 37.5,
+    vy: 120,
+    amp: 0,
+    phase: 0
+  });
+
+  engine.update(0.008);
+  assert.equal(scout.y, -36);
+  assert.equal(scout.x, scout.baseX, "Scout x matches newly rolled baseX immediately on wrap");
+  assert.equal(scout.prevX, scout.x, "Scout prevX matches wrapped x to prevent teleport sweep");
+  assert.equal(scout.prevY, scout.y);
+  assert.equal(scout.vx, 0);
+
+  // Place a bullet between old x (80) and new wrapped x (~424)
+  engine.bullets = [
+    { id: 5001, x: 250, y: -19, vx: 0, vy: 0, radius: 4.5, damage: 1 }
+  ];
+  engine.update(0.008);
+  assert.equal(engine.score, 0, "No phantom horizontal swept kill after screen-wrap");
+  assert.equal(engine.enemies.length, 1);
 });

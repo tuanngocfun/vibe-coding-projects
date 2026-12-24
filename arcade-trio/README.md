@@ -25,7 +25,7 @@ Classic falling-block puzzle game built on a deterministic engine.
 
 ### 2. Alien Shooter (`/play/alien-shooter`)
 
-Fast-paced vertical arcade shooter against escalating alien waves. Simulation steps are capped to avoid unstable updates after a long frame: on slow or suspended tabs, gameplay time may advance less than wall-clock time. Collision checks are discrete; fast motion can occasionally miss a collision between steps.
+Fast-paced vertical arcade shooter against escalating alien waves. Simulation steps are clamped (`MAX_DT = 0.05s`) and subdivided (`MAX_SUBSTEP = 1/120s`) with swept circle collision (`sweptCirclesOverlap`) to prevent high-speed tunneling between steps; on slow or suspended tabs, gameplay time still advances slower than wall-clock time.
 
 - **Features**: Multi-HP strikers, dive formations, Mothership Boss encounters every 3rd wave, power-up pickups (`spread` 3-bolt shot, `shield` hit absorption, `multiplier` 2× score), invulnerability frames, particle bursts, and persistent high score / best wave tracking.
 - **Controls**:
@@ -64,9 +64,10 @@ arcade-trio/
 ├── src/
 │   └── worker.js               # Cloudflare Worker: /api/health, /api/games, 404 API, SPA fallback + headers
 ├── tests/
-│   ├── unit/                   # 29 Node built-in unit tests (engines + storage)
-│   ├── worker.test.js          # 8 Worker route & security-header tests
-│   └── e2e.mjs                 # Playwright Chromium E2E tests against live wrangler dev
+│   ├── unit/                   # 44 Node tests (11 Tetris incl. input mock, 16 Alien, 12 Chess, 3 Storage, 2 E2E readiness)
+│   ├── worker.test.js          # 11 Worker route & security-header tests
+│   ├── e2e.mjs                 # Modular Playwright Chromium E2E runner against live wrangler dev (18 scenarios)
+│   └── e2e/                    # platform.e2e.mjs, tetris.e2e.mjs, alien.e2e.mjs, chess.e2e.mjs
 ├── wrangler.jsonc              # Cloudflare Workers config
 └── package.json
 ```
@@ -103,9 +104,9 @@ Open `http://127.0.0.1:8787`.
 
 ```bash
 cd arcade-trio
-npm run test:unit     # 29 unit tests (games + storage)
-npm run test:worker   # 8 Worker route & header tests
-npm run test:e2e      # Playwright Chromium E2E against live wrangler dev
+npm run test:unit     # 44 unit/mock tests
+npm run test:worker   # 11 Worker route & security-header tests
+npm run test:e2e      # 18 Playwright Chromium E2E scenarios against live wrangler dev
 npm test              # Runs unit, worker, and E2E suites sequentially
 ```
 
@@ -115,9 +116,11 @@ Verify Cloudflare Workers bundling without deploying:
 ./node_modules/.bin/wrangler deploy --dry-run
 ```
 
-If using a preinstalled Chromium binary for Playwright E2E, set `CHROMIUM_PATH` (and `LD_LIBRARY_PATH` if needed) before running `npm run test:e2e`. The E2E suite starts a local Wrangler server and exercises browser navigation and representative game interactions; mobile viewport checks are layout smoke tests, not real-device touch certification.
+If using a preinstalled Chromium binary for Playwright E2E, set `CHROMIUM_PATH` (and `LD_LIBRARY_PATH` if needed) before running `npm run test:e2e`. The modular E2E suite (`tests/e2e.mjs` + `tests/e2e/{platform,tetris,alien,chess}.e2e.mjs`) starts a live local Wrangler server on an OS-assigned port, waits for readiness from its spawned child process, and covers desktop (`1280×800`), emulated touch mobile portrait (`390×844`) and landscape (`844×390`), accessibility, storage recovery, module retry/XSS safety, animation-loop/interval leak checks, and live `wrangler dev` routes; mobile checks use Chromium touch emulation rather than physical-device certification.
 
-The 24 December 2026 independent review reproduced the original 27 engine tests and six Worker mock tests, then independently passed all 29 unit tests and eight Worker mock tests after the review fixes. Wrangler bundling also succeeded in dry-run mode. A fresh browser E2E run was attempted in the review environment but blocked by its local network-interface sandbox restriction (`uv_interface_addresses`); no production deployment was performed by that review. Re-run the E2E suite in a normal local environment and smoke-test the deployed URL before calling the release fully verified.
+**Verification scope (24 December 2026).** The authoring-agent report for revision `e9eacd89d61a77d8f8587640d2c79212e5757b73` records successful clean verification on gpu-a240 (Chrome for Testing 159.0.8154.6, Wrangler 4.177.0): 41/41 unit tests, 11/11 Worker mocks, dry-run bundling, and 17/17 Chromium E2E scenarios. This is historical reported evidence for that revision, not an independent browser replay of the subsequent review fixes.
+
+The subsequent review added a single-activation touch regression mock, an explicit **Reload Page** recovery option for failed nested module imports (entry-only Retry cannot clear an already cached dependency failure), and child-specific E2E readiness guards. The suite now contains 44 unit/mock tests, 11 Worker mocks and 18 E2E scenarios. Independent re-audit of the amended source and test runner reproduced **44/44** unit/mock tests, **11/11** Worker mocks, dry-run bundling, **20/20** additional local Wrangler HTTP probes, and **18/18** full Chromium E2E scenarios (Chromium 158.0.8127.0, Wrangler 4.177.0). This includes the newly added nested-module reload scenario and exact single hard-drop assertion for a native emulated touch tap. Browser rAF cadence is not a game-render FPS measurement. No production Cloudflare deployment was performed during verification; smoke-test the live URL after deploying.
 
 ## Free Cloudflare Workers Deployment Guide
 

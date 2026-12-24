@@ -78,14 +78,14 @@ test("castling kingside and queenside obey all legality rules", () => {
 
   // Blocked when passing through attacked square (f1 attacked by rook on f8)
   const throughCheck = new ChessEngine();
-  throughCheck.loadFEN("5r1k/8/8/8/8/8/8/R3K2R w KQ - 0 1");
+  throughCheck.loadFEN("5rk1/8/8/8/8/8/8/R3K2R w KQ - 0 1");
   const blockedTargets = throughCheck.getLegalMoves("e1").map((m) => m.to);
   assert.equal(blockedTargets.includes("g1"), false, "Cannot castle through check");
   assert.equal(blockedTargets.includes("c1"), true, "Queenside still legal");
 
   // Blocked when currently in check
   const inCheck = new ChessEngine();
-  inCheck.loadFEN("4r2k/8/8/8/8/8/8/R3K2R w KQ - 0 1");
+  inCheck.loadFEN("4r1k1/8/8/8/8/8/8/R3K2R w KQ - 0 1");
   const inCheckTargets = inCheck.getLegalMoves("e1").map((m) => m.to);
   assert.equal(inCheckTargets.includes("g1"), false);
   assert.equal(inCheckTargets.includes("c1"), false);
@@ -192,6 +192,73 @@ test("promoted same-color bishops are dead material, but opposite colors or knig
   }
 });
 
+test("loadFEN rejects malformed or illegal positions without corrupting prior state", () => {
+  const engine = new ChessEngine();
+  assert.ok(engine.makeMove("e2", "e4"));
+  const fenBefore = engine.toFEN();
+  const moveCountBefore = engine.getHistory().length;
+
+  const badFens = [
+    "",
+    null,
+    123,
+    "8/8/8/8/8/8/8/8 w -",                     // too few fields
+    "7k/8/8/8/8/8/8/7K w - - 0 1 extra",       // too many fields
+    "7k/8/8/8/8/8/7K w - - 0 1",               // only 7 ranks
+    "7k/8/8/8/8/8/7/7K w - - 0 1",             // row width 7
+    "7k/8/8/8/8/8/9/7K w - - 0 1",             // row digit 9
+    "7k/8/8/8/8/8/7X/7K w - - 0 1",            // invalid piece char
+    "7k/8/8/8/8/8/8/8 w - - 0 1",              // missing white king
+    "8/8/8/8/8/8/8/7K w - - 0 1",              // missing black king
+    "7k/8/8/8/8/8/8/K6K w - - 0 1",            // duplicate white king
+    "k6k/8/8/8/8/8/8/7K w - - 0 1",            // duplicate black king
+    "7k/8/8/8/8/8/8/7K x - - 0 1",             // invalid active color
+    "7k/8/8/8/8/8/8/7K w X - 0 1",             // invalid castling char
+    "7k/8/8/8/8/8/8/7K w KK - 0 1",            // duplicate castling char
+    "7k/8/8/8/8/8/8/7K w - z9 0 1",            // invalid ep square
+    "7k/8/8/8/8/8/8/7K w - e4 0 1",            // invalid ep rank for White
+    "7k/8/8/8/8/8/8/7K b - e6 0 1",            // invalid ep rank for Black
+    "7k/8/8/8/8/8/8/7K w - - -1 1",            // negative halfmove
+    "7k/8/8/8/8/8/8/7K w - - abc 1",           // non-numeric halfmove
+    "7k/8/8/8/8/8/8/7K w - - 0x 1",            // trailing chars halfmove
+    "7k/8/8/8/8/8/8/7K w - - 0 0",             // zero fullmove
+    "7k/8/8/8/8/8/8/7K w - - 0 1.5",           // float fullmove
+    "7k/6Q1/8/8/8/8/8/7K w - - 0 1",           // opponent king capturable
+    "7k/7K/8/8/8/8/8/8 w - - 0 1",             // adjacent kings
+    "8/8/8/3kP3/8/8/8/4K3 w - d6 0 1",         // EP capturing Black king
+    "8/8/8/3qP3/8/8/8/4k2K w - d6 0 1",        // EP capturing Black queen
+    "8/8/8/3PP3/8/8/8/4k2K w - d6 0 1",        // EP behind square has own pawn
+    "8/8/3n4/3pP3/8/8/8/4k2K w - d6 0 1",      // EP target square occupied
+    "8/3p4/8/3pP3/8/8/8/4k2K w - d6 0 1",      // EP origin square occupied
+    "8/8/8/3pP3/8/8/8/4k2K w - d6 1 1",        // nonzero halfmove with EP set
+    "7k/8/8/8/8/8/8/P6K w - - 0 1",            // white pawn on rank 1
+    "p6k/8/8/8/8/8/8/7K w - - 0 1",            // black pawn on rank 8
+    "7k/8/8/8/8/8/8/4K3 w K - 0 1",            // K castling without Rh1
+    "7k/8/8/8/8/8/8/4K3 w Q - 0 1",            // Q castling without Ra1
+    "4k3/8/8/8/8/8/8/7K b k - 0 1",            // k castling without rh8
+    "4k3/8/8/8/8/8/8/7K b q - 0 1",            // q castling without ra8
+    "r3k2r/8/8/8/8/8/8/4K2R w Q - 0 1",        // Q castling missing Ra1
+    "7k/PPPPPPPP/P7/8/8/8/8/7K w - - 0 1",     // 9 white pawns
+    "7k/pppppppp/p7/8/8/8/8/7K b - - 0 1",     // 9 black pawns
+    "7k/8/8/8/8/8/8/7K w - - 01 1",            // leading zero halfmove
+    "7k/8/8/8/8/8/8/7K w - - 0 01",            // leading zero fullmove
+    "7k/8/8/8/8/8/8/7K\tw - - 0 1",            // tab separator
+    "7k/8/8/8/8/8/8/7K w - -\n0 1",            // newline separator
+    "7k/8/8/8/8/8/8/7K  w - - 0 1",            // double space separator
+  ];
+
+  for (const fen of badFens) {
+    assert.throws(
+      () => engine.loadFEN(fen),
+      /Invalid FEN/,
+      `Expected loadFEN to reject ${JSON.stringify(fen)}`
+    );
+    assert.equal(engine.toFEN(), fenBefore, `Prior FEN preserved after ${JSON.stringify(fen)}`);
+    assert.equal(engine.getHistory().length, moveCountBefore, `Prior history preserved after ${JSON.stringify(fen)}`);
+    assert.equal(engine.getTurn(), "b", `Prior turn preserved after ${JSON.stringify(fen)}`);
+  }
+});
+
 test("AI finds mate-in-1 and returns legal moves across all difficulties quickly", () => {
   const mateEngine = new ChessEngine();
   mateEngine.loadFEN("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1");
@@ -220,8 +287,29 @@ test("AI finds mate-in-1 and returns legal moves across all difficulties quickly
   assert.ok(legalSet.has(`${hardMove.from}${hardMove.to}${hardMove.promotion || ""}`));
   assert.ok(elapsed < 2000, `hard AI finished quickly (${elapsed.toFixed(1)}ms)`);
 
-  // Terminal position returns null
-  const done = new ChessEngine();
-  done.loadFEN("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1");
-  assert.equal(chooseBestMove(done, "hard"), null);
+  // Terminal positions (stalemate and checkmate) return null without mutating state
+  const stalemate = new ChessEngine("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1");
+  const stalemateFen = stalemate.toFEN();
+  assert.equal(chooseBestMove(stalemate, "hard"), null);
+  assert.equal(stalemate.toFEN(), stalemateFen);
+
+  const checkmate = new ChessEngine("R5k1/5ppp/8/8/8/8/8/6K1 b - - 0 1");
+  const checkmateFen = checkmate.toFEN();
+  assert.equal(chooseBestMove(checkmate, "hard"), null);
+  assert.equal(checkmate.toFEN(), checkmateFen);
+});
+
+test("AI avoids mate delivered on the 100th halfmove (50-move rule)", () => {
+  const engine = new ChessEngine("6k1/5ppp/8/8/8/8/8/R5K1 b - - 98 50");
+  const fenBefore = engine.toFEN();
+  for (let i = 0; i < 10; i += 1) {
+    const move = chooseBestMove(engine, "hard");
+    assert.ok(move);
+    assert.equal(engine.toFEN(), fenBefore);
+    assert.notEqual(
+      `${move.from}${move.to}`,
+      "g8h8",
+      "must not walk into Ra8# on halfmove 100"
+    );
+  }
 });

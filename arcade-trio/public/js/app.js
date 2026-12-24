@@ -261,6 +261,7 @@ function createApp() {
   let activeGameId = null;
   let activeModule = null;
   let navToken = 0;
+  const moduleRetryVersions = new Map();
 
   function renderMuteButtonContent() {
     const muted = sound.isMuted();
@@ -449,6 +450,7 @@ function createApp() {
         <p data-error-message></p>
         <div class="game-status-actions">
           <button type="button" class="status-btn primary" data-error-action="retry">Retry</button>
+          <button type="button" class="status-btn" data-error-action="reload">Reload Page</button>
           <button type="button" class="status-btn" data-error-action="hub">← Back to Hub</button>
         </div>
       </div>
@@ -457,6 +459,11 @@ function createApp() {
     container.querySelector('[data-error-action="retry"]')?.addEventListener("click", () => {
       sound.play("click");
       openGame(game.id, { pushState: false });
+    });
+    container.querySelector('[data-error-action="reload"]')?.addEventListener("click", () => {
+      // Retrying the entry module cannot clear a failed nested import cached
+      // by this document. The explicit reload starts a fresh module graph.
+      window.location.reload();
     });
     container.querySelector('[data-error-action="hub"]')?.addEventListener("click", () => {
       sound.play("click");
@@ -494,8 +501,11 @@ function createApp() {
     const container = root.querySelector("[data-game-container]");
     if (!container) return;
 
+    const retryVersion = moduleRetryVersions.get(game.id) || 0;
+    const importUrl = retryVersion > 0 ? `${game.modulePath}?retry=${retryVersion}` : game.modulePath;
+
     try {
-      const mod = await import(game.modulePath);
+      const mod = await import(importUrl);
       if (token !== navToken) return;
 
       if (!mod || typeof mod.mount !== "function") {
@@ -513,6 +523,7 @@ function createApp() {
       activeModule = mod.mount(container, ctx) ?? null;
     } catch (err) {
       if (token !== navToken) return;
+      moduleRetryVersions.set(game.id, retryVersion + 1);
       activeModule = null;
       console.error(`Failed to load ${game.id}:`, err);
       renderGameError(container, game, err);
