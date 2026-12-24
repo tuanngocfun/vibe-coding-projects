@@ -109,6 +109,22 @@ export default {
       return methodNotAllowed(method, "GET, HEAD", false);
     }
 
+    // The client router recognizes the hub and the three game routes.
+    // Do not answer broken asset URLs (or unrelated paths) with HTML and a 200.
+    const isAppRoute = pathname === "/" || pathname === "/play" ||
+      pathname === "/play/" || GAMES.some(({ route }) =>
+        pathname === route || pathname === route + "/"
+      );
+    if (!isAppRoute) {
+      return new Response(method === "HEAD" ? null : "Not Found", {
+        status: 404,
+        headers: {
+          "Content-Type": "text/plain; charset=utf-8",
+          ...SECURITY_HEADERS
+        }
+      });
+    }
+
     // SPA fallback to index.html via static assets binding
     const indexRequest = new Request(new URL("/index.html", request.url), {
       method: "GET",

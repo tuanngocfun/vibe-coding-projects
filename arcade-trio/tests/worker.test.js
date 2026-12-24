@@ -73,7 +73,7 @@ test("GET /api/does-not-exist returns 404 JSON Not Found", async () => {
 });
 
 test("GET game routes fall back to /index.html with security headers", async () => {
-  for (const route of ["/play/tetris", "/play/alien-shooter", "/play/chess"]) {
+  for (const route of ["/", "/play", "/play/", "/play/tetris", "/play/alien-shooter", "/play/chess", "/play/chess/"]) {
     const requestedUrls = [];
     const env = createMockEnv(requestedUrls);
     const res = await worker.fetch(new Request(`https://example.com${route}`), env);
@@ -112,4 +112,35 @@ test("POST /play/tetris returns 405 Method Not Allowed", async () => {
   assert.equal(res.headers.get("allow"), "GET, HEAD");
   assert.equal(res.headers.get("x-content-type-options"), "nosniff");
   assert.equal(res.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
+});
+
+test("Unknown pages and assets return 404 instead of the HTML shell", async () => {
+  const requestedUrls = [];
+  const env = createMockEnv(requestedUrls);
+  for (const route of ["/missing.js", "/styles/missing.css", "/play/unknown", "/play/chess/extra", "/unknown"]) {
+    for (const method of ["GET", "HEAD"]) {
+      const res = await worker.fetch(new Request(`https://example.com${route}`, { method }), env);
+      assert.equal(res.status, 404, `Expected 404 for ${method} ${route}`);
+      assert.match(res.headers.get("content-type") ?? "", /text\/plain/);
+      assert.equal(res.headers.get("x-content-type-options"), "nosniff");
+      assert.equal(res.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
+      assert.equal(await res.text(), method === "HEAD" ? "" : "Not Found");
+    }
+  }
+  assert.deepEqual(requestedUrls, [], "Unknown routes must not fetch index.html");
+});
+
+test("API HEAD, write methods and missing binding fail predictably", async () => {
+  const requestedUrls = [];
+  const env = createMockEnv(requestedUrls);
+  const head = await worker.fetch(new Request("https://example.com/api/games", { method: "HEAD" }), env);
+  assert.equal(head.status, 200);
+  assert.equal(await head.text(), "");
+  const post = await worker.fetch(new Request("https://example.com/api/health", { method: "POST" }), env);
+  assert.equal(post.status, 405);
+  assert.equal(post.headers.get("allow"), "GET, HEAD");
+  assert.deepEqual(await post.json(), { error: "Method Not Allowed" });
+  const noBinding = await worker.fetch(new Request("https://example.com/play/chess"), {});
+  assert.equal(noBinding.status, 500);
+  assert.deepEqual(requestedUrls, []);
 });
