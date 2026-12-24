@@ -450,6 +450,7 @@ function createApp() {
         <p data-error-message></p>
         <div class="game-status-actions">
           <button type="button" class="status-btn primary" data-error-action="retry">Retry</button>
+          <button type="button" class="status-btn" data-error-action="reload">Reload Page</button>
           <button type="button" class="status-btn" data-error-action="hub">← Back to Hub</button>
         </div>
       </div>
@@ -458,6 +459,11 @@ function createApp() {
     container.querySelector('[data-error-action="retry"]')?.addEventListener("click", () => {
       sound.play("click");
       openGame(game.id, { pushState: false });
+    });
+    container.querySelector('[data-error-action="reload"]')?.addEventListener("click", () => {
+      // Retrying the entry module cannot clear a failed nested import cached
+      // by this document. The explicit reload starts a fresh module graph.
+      window.location.reload();
     });
     container.querySelector('[data-error-action="hub"]')?.addEventListener("click", () => {
       sound.play("click");

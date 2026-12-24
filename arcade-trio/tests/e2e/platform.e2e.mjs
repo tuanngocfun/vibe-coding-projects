@@ -557,4 +557,46 @@ export async function runPlatformE2E({ baseUrl, runWithErrorGuards }) {
       allowConsoleError: (text) => text.includes("Failed to load tetris:")
     }
   );
+
+  // 6. A failed static dependency is cached independently of its entry module.
+  // A fresh document, not another retry query on the entry, clears this map.
+  await runWithErrorGuards(
+    "Platform nested module failure & Reload Page recovery",
+    { viewport: { width: 1280, height: 800 } },
+    async (page) => {
+      const enginePattern = "**/games/tetris/tetrisEngine.js*";
+      const failureMessage = "E2E simulated nested module failure";
+      await page.route(enginePattern, async (route) => {
+        const response = await route.fetch();
+        assert.equal(response.status(), 200);
+        const source = await response.text();
+        await route.fulfill({
+          status: 200,
+          contentType: "application/javascript; charset=utf-8",
+          body: `throw new Error(${JSON.stringify(failureMessage)});\n${source}`
+        });
+      });
+
+      await page.goto(baseUrl, { waitUntil: "networkidle" });
+      await page.click('[data-launch="tetris"]');
+      const alertPanel = page.locator('[role="alert"]');
+      await alertPanel.waitFor({ state: "visible" });
+      assert.equal(await page.locator("[data-error-message]").textContent(), failureMessage);
+
+      // Even after the engine is restored, its failed evaluation record stays
+      // cached when Retry only changes the tetrisView entry-module URL.
+      await page.unroute(enginePattern);
+      await page.click('[data-error-action="retry"]');
+      await alertPanel.waitFor({ state: "visible" });
+      assert.equal(await page.locator("[data-error-message]").textContent(), failureMessage);
+
+      await page.click('[data-error-action="reload"]');
+      await page.locator('[data-testid="tetris-canvas"]').waitFor({ state: "visible", timeout: 10000 });
+      assert.equal(new URL(page.url()).pathname, "/play/tetris");
+      assert.equal(await alertPanel.count(), 0);
+    },
+    {
+      allowConsoleError: (text) => text.includes("Failed to load tetris:")
+    }
+  );
 }
