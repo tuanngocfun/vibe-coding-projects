@@ -1061,56 +1061,23 @@ export function mount(container, ctx = {}) {
 
   const touchResetters = [];
 
-  function resetAllTouchPointers(immediate, eventTarget = null) {
-    for (let i = 0; i < touchResetters.length; i += 1) {
-      touchResetters[i](immediate, eventTarget);
-    }
-  }
-
   function onGlobalPointerEnd(e) {
     stopTouchRepeat();
     if (e?.type === "pointercancel") {
-      resetAllTouchPointers(true);
-    } else {
-      resetAllTouchPointers(false, e?.target);
+      for (const reset of touchResetters) reset();
     }
   }
 
   root.querySelectorAll("[data-touch]").forEach((btn) => {
     const action = btn.getAttribute("data-touch");
     let pointerHandled = false;
-    let pointerResetTimer = null;
 
-    const clearPointerResetTimer = () => {
-      if (pointerResetTimer !== null) {
-        clearTrackedTimeout(pointerResetTimer);
-        pointerResetTimer = null;
-      }
-    };
-
-    const resetPointerHandled = (immediate = true, eventTarget = null) => {
-      clearPointerResetTimer();
-      const isOutside =
-        eventTarget &&
-        (typeof Node === "undefined" ||
-          !(eventTarget instanceof Node) ||
-          !btn.contains(eventTarget));
-      if (immediate || isOutside) {
-        pointerHandled = false;
-      } else if (pointerHandled) {
-        pointerResetTimer = trackTimeout(() => {
-          pointerResetTimer = null;
-          pointerHandled = false;
-        }, 0);
-      }
-    };
-
+    const resetPointerHandled = () => { pointerHandled = false; };
     touchResetters.push(resetPointerHandled);
 
     const onPointerDown = (e) => {
       if (e.button !== undefined && e.button !== 0) return;
       e.preventDefault();
-      clearPointerResetTimer();
       pointerHandled = true;
       stopTouchRepeat();
       btn.classList.add("is-pressed");
@@ -1125,7 +1092,9 @@ export function mount(container, ctx = {}) {
     };
 
     const onClick = (e) => {
-      clearPointerResetTimer();
+      // The browser may release implicit pointer capture before dispatching
+      // click. Retain the pointerdown latch until click consumes it; keyboard
+      // activation (detail = 0) must never be suppressed.
       const suppress = pointerHandled && Boolean(e && e.detail !== 0);
       pointerHandled = false;
       if (suppress) return;
@@ -1134,12 +1103,13 @@ export function mount(container, ctx = {}) {
 
     const onPointerCancel = () => {
       stopTouchRepeat();
-      resetPointerHandled(true);
+      resetPointerHandled();
     };
 
     const onLostPointerCapture = () => {
+      // Lost capture also happens on an ordinary touch release, before click.
+      // Stop repeat without clearing the dedup latch.
       stopTouchRepeat();
-      resetPointerHandled(true);
     };
 
     btn.addEventListener("pointerdown", onPointerDown);

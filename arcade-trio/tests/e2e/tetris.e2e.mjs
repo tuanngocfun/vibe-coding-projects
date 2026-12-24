@@ -286,8 +286,24 @@ export async function runTetrisE2E({ browser, baseUrl, runWithErrorGuards }) {
       const holdAfter = await snapshotCanvas(page, '[data-testid="tetris-hold-canvas"]');
       assert.notEqual(holdAfter, holdBefore, "Expected tapping touch Hold to update hold preview");
 
+      // Count engine calls rather than merely checking score > 0: an implicit
+      // capture release followed by a synthesized click must not drop twice.
+      await page.evaluate(async () => {
+        const { TetrisEngine } = await import("/games/tetris/tetrisEngine.js");
+        const originalHardDrop = TetrisEngine.prototype.hardDrop;
+        window.__tetrisTapDrops = 0;
+        TetrisEngine.prototype.hardDrop = function (...args) {
+          window.__tetrisTapDrops += 1;
+          return originalHardDrop.apply(this, args);
+        };
+      });
       await page.locator('[data-touch="hard-drop"]').tap();
       await sleep(90);
+      assert.equal(
+        await page.evaluate(() => window.__tetrisTapDrops),
+        1,
+        "A single native touch tap must invoke hardDrop exactly once"
+      );
       const mobileScore = await readInt(page, '[data-testid="tetris-score"]');
       assert.ok(mobileScore > 0, `Expected mobile hard-drop tap to increase score > 0, got ${mobileScore}`);
 
