@@ -44,8 +44,12 @@ function cloneStats(stats) {
 
 export function createStorage() {
   let memoryFallback = defaultStats();
+  let pendingWrite = false;
 
   function read() {
+    // A failed write may leave an older value readable in localStorage. Do not
+    // overwrite the newer in-memory record until persistence succeeds again.
+    if (pendingWrite) return cloneStats(memoryFallback);
     try {
       const raw = globalThis.localStorage?.getItem(STORAGE_KEY);
       if (!raw) return cloneStats(memoryFallback);
@@ -62,9 +66,15 @@ export function createStorage() {
     const normalized = normalizeStats(stats);
     memoryFallback = cloneStats(normalized);
     try {
-      globalThis.localStorage?.setItem(STORAGE_KEY, JSON.stringify(normalized));
+      if (globalThis.localStorage) {
+        globalThis.localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
+        pendingWrite = false;
+      } else {
+        pendingWrite = true;
+      }
     } catch {
-      // Ignore storage errors and keep in-memory fallback
+      // Ignore storage errors and keep the latest in-memory fallback.
+      pendingWrite = true;
     }
     return cloneStats(normalized);
   }
