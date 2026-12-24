@@ -172,6 +172,26 @@ test("draw rules detect insufficient material, 50-move clock, and threefold repe
   assert.equal(rep.getStatus().isGameOver, false);
 });
 
+test("promoted same-color bishops are dead material, but opposite colors or knights are not", () => {
+  for (const fen of [
+    "7k/8/8/8/8/8/2B1B3/K7 w - - 0 1", // two same-color White bishops
+    "7k/8/8/8/8/5b2/2B1B3/K7 w - - 0 1" // same square color on both sides
+  ]) {
+    const engine = new ChessEngine(fen);
+    assert.equal(engine.isInsufficientMaterial(), true, fen);
+    assert.equal(engine.getStatus().drawReason, "insufficient_material", fen);
+  }
+  for (const fen of [
+    "7k/8/8/8/8/8/2BB4/K7 w - - 0 1", // bishops on both square colors
+    "7k/8/8/8/8/8/2B1N3/K7 w - - 0 1", // bishop and knight
+    "7k/8/8/8/8/8/2N1N3/K7 w - - 0 1", // two knights can mate cooperatively
+    "7k/8/8/8/8/8/2B1B2P/K7 w - - 0 1" // pawn can promote
+  ]) {
+    const engine = new ChessEngine(fen);
+    assert.equal(engine.isInsufficientMaterial(), false, fen);
+  }
+});
+
 test("AI finds mate-in-1 and returns legal moves across all difficulties quickly", () => {
   const mateEngine = new ChessEngine();
   mateEngine.loadFEN("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1");

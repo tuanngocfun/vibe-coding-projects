@@ -966,44 +966,32 @@ export class ChessEngine {
 
   isInsufficientMaterial() {
     const board = this._board;
-    let whiteMinor = 0;
-    let blackMinor = 0;
-    let whiteBishopColors = [];
-    let blackBishopColors = [];
+    let minorCount = 0;
+    let knightCount = 0;
+    let bishopColorMask = 0;
 
     for (let i = 0; i < 64; i += 1) {
       const code = board[i];
       if (!code) continue;
       const type = code & 7;
       if (type === TYPE_KING) continue;
-      // Any pawn, rook, or queen means sufficient mating material
+      // Any pawn, rook, or queen rules out this material-only draw.
       if (type === TYPE_PAWN || type === TYPE_ROOK || type === TYPE_QUEEN) {
         return false;
       }
-      const isBlack = (code & BLACK_FLAG) !== 0;
-      const sqColor = ((i >> 3) + (i & 7)) & 1;
-      if (isBlack) {
-        blackMinor += 1;
-        if (type === TYPE_BISHOP) blackBishopColors.push(sqColor);
-      } else {
-        whiteMinor += 1;
-        if (type === TYPE_BISHOP) whiteBishopColors.push(sqColor);
+      minorCount += 1;
+      if (type === TYPE_KNIGHT) knightCount += 1;
+      if (type === TYPE_BISHOP) {
+        const sqColor = ((i >> 3) + (i & 7)) & 1;
+        bishopColorMask |= 1 << sqColor;
       }
-      if (whiteMinor > 1 || blackMinor > 1) return false;
     }
 
-    // K vs K
-    if (whiteMinor === 0 && blackMinor === 0) return true;
-    // K+N vs K or K+B vs K
-    if ((whiteMinor === 1 && blackMinor === 0) || (whiteMinor === 0 && blackMinor === 1)) return true;
-    // K+B vs K+B with same-colored bishops
-    if (whiteMinor === 1 && blackMinor === 1 &&
-        whiteBishopColors.length === 1 && blackBishopColors.length === 1 &&
-        whiteBishopColors[0] === blackBishopColors[0]) {
-      return true;
-    }
-
-    return false;
+    // Bare kings, or exactly one minor piece anywhere on the board.
+    if (minorCount <= 1) return true;
+    // Even promoted bishops cannot mate if all are confined to one square color.
+    // Two knights or a mixture of bishops and knights do not qualify.
+    return knightCount === 0 && (bishopColorMask === 1 || bishopColorMask === 2);
   }
 
   isThreefoldRepetition() {

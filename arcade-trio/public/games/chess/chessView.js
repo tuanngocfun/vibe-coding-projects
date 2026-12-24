@@ -434,7 +434,11 @@ export function mount(container, ctx = {}) {
     diffGroupEl.classList.toggle("is-disabled", mode !== "ai");
     sideGroupEl.classList.toggle("is-disabled", mode !== "ai");
 
-    undoBtn.disabled = status.moveCount === 0 || (mode === "ai" && humanColor === "b" && status.moveCount === 1 && !status.isGameOver);
+    // A completed AI match is already in the persistent record. Finalize it
+    // rather than allowing the same match to be counted again after an undo.
+    undoBtn.disabled = recordedCurrentGame || status.moveCount === 0 ||
+      (mode === "ai" && humanColor === "b" && status.moveCount === 1 && !status.isGameOver);
+    undoBtn.title = recordedCurrentGame ? "Start a new game to play again; this result is recorded." : "Undo move";
   }
 
   function renderBoard(status) {
@@ -709,7 +713,7 @@ export function mount(container, ctx = {}) {
   }
 
   function handleUndo() {
-    if (unmounted) return;
+    if (unmounted || recordedCurrentGame) return;
     cancelPendingAI();
     pendingPromotion = null;
     clearSelection();
@@ -729,11 +733,6 @@ export function mount(container, ctx = {}) {
       }
     } else {
       engine.undo();
-    }
-
-    // Reset recorded flag if we stepped back out of a terminal state
-    if (!engine.getStatus().isGameOver) {
-      recordedCurrentGame = false;
     }
 
     playSound("click");
@@ -786,9 +785,6 @@ export function mount(container, ctx = {}) {
       mode = nextMode;
       pendingPromotion = null;
       clearSelection();
-      if (mode === "local") {
-        recordedCurrentGame = false;
-      }
       render();
       if (mode === "ai") {
         scheduleAIIfNeeded();
