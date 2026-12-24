@@ -7,13 +7,12 @@ import { runPlatformE2E } from "./e2e/platform.e2e.mjs";
 import { runTetrisE2E } from "./e2e/tetris.e2e.mjs";
 import { runAlienE2E } from "./e2e/alien.e2e.mjs";
 import { runChessE2E } from "./e2e/chess.e2e.mjs";
+import { waitForDevServerReady } from "./e2e/server-ready.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = path.resolve(__dirname, "..");
 const WRANGLER_BIN = path.join(PROJECT_ROOT, "node_modules", ".bin", "wrangler");
-const PORT = 8787;
 const HOST = "127.0.0.1";
-const BASE_URL = `http://${HOST}:${PORT}`;
 
 const DEFAULT_CHROMIUM_PATH = "/home/ngocnt/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome";
 
@@ -25,10 +24,6 @@ function resolveChromiumExecutable() {
     return DEFAULT_CHROMIUM_PATH;
   }
   return undefined;
-}
-
-async function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function killProcessTree(child, signal = "SIGTERM") {
@@ -61,33 +56,6 @@ async function stopWrangler(child) {
       resolve();
     });
   });
-}
-
-async function waitForServer(url, child, getStderr, timeoutMs = 25000) {
-  const deadline = Date.now() + timeoutMs;
-  let lastError = null;
-
-  while (Date.now() < deadline) {
-    if (child.exitCode !== null) {
-      throw new Error(
-        `wrangler dev exited early with code ${child.exitCode}.\nStderr:\n${getStderr()}`
-      );
-    }
-    try {
-      const res = await fetch(url, { signal: AbortSignal.timeout(2000) });
-      if (res.status === 200) {
-        return;
-      }
-      lastError = new Error(`Health check returned HTTP ${res.status}`);
-    } catch (err) {
-      lastError = err;
-    }
-    await sleep(300);
-  }
-
-  throw new Error(
-    `Timed out waiting for ${url} after ${timeoutMs}ms (${lastError?.message ?? "unknown"}).\nStderr:\n${getStderr()}`
-  );
 }
 
 function createErrorGuardRunner(browser) {
@@ -164,11 +132,11 @@ async function run() {
   const stderrChunks = [];
   const stdoutChunks = [];
 
-  console.log(`Starting wrangler dev at ${BASE_URL}...`);
-  const wrangler = spawn(WRANGLER_BIN, ["dev", "--port", String(PORT), "--ip", HOST], {
+  console.log(`Starting wrangler dev on an OS-assigned loopback port...`);
+  const wrangler = spawn(WRANGLER_BIN, ["dev", "--port", "0", "--inspector-port", "0", "--ip", HOST], {
     cwd: PROJECT_ROOT,
     detached: true,
-    stdio: ["ignore", "pipe", "pipe"],
+    stdio: ["ignore", "pipe", "pipe", "ipc"],
     env: {
       ...process.env,
       WRANGLER_HIDE_BANNER: "true"
@@ -183,8 +151,14 @@ async function run() {
 
   let browser;
   try {
-    await waitForServer(`${BASE_URL}/api/health`, wrangler, getStderr, 25000);
-    console.log("wrangler dev is ready.");
+    const baseUrl = await waitForDevServerReady(wrangler, getStderr, HOST);
+    const health = await fetch(`${baseUrl}/api/health`, { signal: AbortSignal.timeout(2000) });
+    const payload = await health.json();
+    if (health.status !== 200 || payload.ok !== true || payload.service !== "arcade-trio" ||
+        wrangler.exitCode !== null || wrangler.signalCode !== null) {
+      throw new Error(`Unexpected health response from spawned Wrangler at ${baseUrl}`);
+    }
+    console.log(`wrangler dev is ready at ${baseUrl}.`);
 
     const executablePath = resolveChromiumExecutable();
     browser = await chromium.launch({
@@ -193,7 +167,7 @@ async function run() {
     });
 
     const runWithErrorGuards = createErrorGuardRunner(browser);
-    const deps = { browser, baseUrl: BASE_URL, runWithErrorGuards };
+    const deps = { browser, baseUrl, runWithErrorGuards };
 
     await runPlatformE2E(deps);
     await runTetrisE2E(deps);

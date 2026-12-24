@@ -56,7 +56,7 @@ export async function runAlienE2E({ browser, baseUrl, runWithErrorGuards }) {
       assert.ok(box && box.width > 0 && box.height > 0, "Alien Shooter canvas bounding box must be non-zero");
       await assertNoHorizontalOverflow(page, "Alien Shooter desktop 1280x800");
 
-      // Measure live requestAnimationFrame progression (~500ms)
+      // Measure the browser's requestAnimationFrame cadence (~500ms), not game-render FPS.
       const rafMetrics = await page.evaluate(async () => {
         const start = performance.now();
         let frames = 0;
@@ -78,7 +78,7 @@ export async function runAlienE2E({ browser, baseUrl, runWithErrorGuards }) {
         rafMetrics.frames >= 5,
         `Expected rAF to advance smoothly (>=5 frames in ~500ms), got ${JSON.stringify(rafMetrics)}`
       );
-      console.log(`  [Alien Shooter] observed rAF: ${rafMetrics.frames} frames in ${Math.round(rafMetrics.elapsedMs)}ms (~${rafMetrics.fps.toFixed(1)} FPS)`);
+      console.log(`  [Alien Shooter] browser rAF cadence (not game-render FPS): ${rafMetrics.frames} frames in ${Math.round(rafMetrics.elapsedMs)}ms (~${rafMetrics.fps.toFixed(1)} FPS)`);
 
       const snapBeforeMove = await snapshotCanvas(page, '[data-testid="alien-canvas"]');
 
