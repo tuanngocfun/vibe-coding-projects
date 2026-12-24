@@ -234,10 +234,12 @@ async function run() {
         const moves = document.querySelector('[data-testid="chess-moves"]');
         return moves && moves.textContent && moves.textContent.includes("e4");
       },
+      undefined,
       { timeout: 1500 }
     );
     await page.waitForFunction(
       () => document.querySelectorAll('[data-testid="chess-moves"] [data-ply]').length >= 2,
+      undefined,
       { timeout: 2500 }
     );
     assert.equal(await page.locator('[data-testid="chess-moves"] [data-ply]').count(), 2);
