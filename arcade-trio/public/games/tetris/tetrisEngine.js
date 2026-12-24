@@ -564,7 +564,8 @@ export class TetrisEngine {
 
     const dropCells = getPieceCells(this.current.type, this.current.rotation, this.current.x, ghostY);
     const dropMeta = {
-      type: this.current.type,
+      // Keep the event discriminator separate from the tetromino's type.
+      pieceType: this.current.type,
       startY,
       endY: ghostY,
       x: this.current.x,

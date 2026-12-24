@@ -495,8 +495,8 @@ export function mount(container, ctx = {}) {
 
   function spawnDropTrail(ev) {
     if (!ev || ev.dropped <= 0) return;
-    const palette = PIECE_COLORS[ev.type] || PIECE_COLORS.I;
-    const matrix = PIECES[ev.type].rotations[ev.rotation];
+    const palette = PIECE_COLORS[ev.pieceType] || PIECE_COLORS.I;
+    const matrix = PIECES[ev.pieceType].rotations[ev.rotation];
     let minC = 99;
     let maxC = -1;
     let maxR = -1;

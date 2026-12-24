@@ -138,6 +138,11 @@ test("ghost piece aligns with landing Y and hard drop locks with +2 pts/cell", (
   const result = engine.hardDrop();
   assert.equal(result.dropped, 13);
   assert.equal(result.scoreDelta, 26);
+  // The view dispatches by type while using pieceType for the trail geometry.
+  assert.equal(result.events[0].type, "drop");
+  assert.equal(result.events[0].pieceType, "O");
+  assert.equal(result.events[0].dropped, 13);
+  assert.equal(result.events[1].type, "lock");
   assert.equal(engine.getState().score, 26);
   assert.equal(engine.getState().board[13][4], "O");
   assert.equal(engine.getState().board[13][5], "O");
