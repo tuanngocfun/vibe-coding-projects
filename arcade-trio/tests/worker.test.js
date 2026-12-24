@@ -142,5 +142,70 @@ test("API HEAD, write methods and missing binding fail predictably", async () =>
   assert.deepEqual(await post.json(), { error: "Method Not Allowed" });
   const noBinding = await worker.fetch(new Request("https://example.com/play/chess"), {});
   assert.equal(noBinding.status, 500);
+  assert.equal(noBinding.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(noBinding.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
+  const noBindingHead = await worker.fetch(new Request("https://example.com/play/chess", { method: "HEAD" }), {});
+  assert.equal(noBindingHead.status, 500);
+  assert.equal(await noBindingHead.text(), "");
   assert.deepEqual(requestedUrls, []);
+});
+
+test("PUT, DELETE, PATCH and OPTIONS return 405 with Allow and security headers", async () => {
+  const env = createMockEnv();
+  for (const method of ["PUT", "DELETE", "PATCH", "OPTIONS"]) {
+    const pageRes = await worker.fetch(new Request("https://example.com/play/tetris", { method }), env);
+    assert.equal(pageRes.status, 405, `Expected 405 for ${method} /play/tetris`);
+    assert.equal(pageRes.headers.get("allow"), "GET, HEAD");
+    assert.equal(pageRes.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(pageRes.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
+
+    const apiRes = await worker.fetch(new Request("https://example.com/api/games", { method }), env);
+    assert.equal(apiRes.status, 405, `Expected 405 for ${method} /api/games`);
+    assert.equal(apiRes.headers.get("allow"), "GET, HEAD");
+    assert.equal(apiRes.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(apiRes.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
+    assert.deepEqual(await apiRes.json(), { error: "Method Not Allowed" });
+  }
+});
+
+test("Encoded traversal and double-slash routes return 404 without fetching index.html", async () => {
+  const requestedUrls = [];
+  const env = createMockEnv(requestedUrls);
+  for (const route of [
+    "/%2e%2e/package.json",
+    "/play/%2e%2e/package.json",
+    "/play/tetris/..%2f..%2fpackage.json",
+    "/play/tetris//",
+    "/play//tetris"
+  ]) {
+    const res = await worker.fetch(new Request(`https://example.com${route}`), env);
+    assert.equal(res.status, 404, `Expected 404 for ${route}`);
+    assert.equal(res.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(res.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
+  }
+  assert.deepEqual(requestedUrls, []);
+});
+
+test("Conditional 304 asset response preserves status and security headers", async () => {
+  const env = {
+    ASSETS: {
+      async fetch() {
+        return new Response(null, {
+          status: 304,
+          headers: { ETag: '"abc"' }
+        });
+      }
+    }
+  };
+  const res = await worker.fetch(
+    new Request("https://example.com/play/tetris", {
+      headers: { "If-None-Match": '"abc"' }
+    }),
+    env
+  );
+  assert.equal(res.status, 304);
+  assert.equal(res.headers.get("etag"), '"abc"');
+  assert.equal(res.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(res.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
+  assert.equal(await res.text(), "");
 });
