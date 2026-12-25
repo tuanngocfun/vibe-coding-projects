@@ -2,7 +2,8 @@
  * Pure deterministic Tetris engine (zero DOM dependencies).
  * Implements standard 10x20 grid, 7-bag randomizer, full SRS rotation
  * with JLSTZ and I wall-kick tables, ghost piece, hold, next-3 queue,
- * soft/hard drop scoring, line clear scoring, combos, level speed curve,
+ * soft/hard drop scoring, line clear scoring, combos, back-to-back bonus,
+ * level speed curve, lock delay, Marathon and 40-line Sprint modes,
  * pause/resume, game over detection, and deterministic tick(dtMs).
  */
 
@@ -11,6 +12,13 @@ export const BOARD_HEIGHT = 20;
 const BUFFER_HEIGHT = 4;
 
 export const PIECE_TYPES = Object.freeze(["I", "O", "T", "S", "Z", "J", "L"]);
+
+/** Time a grounded piece stays adjustable before it locks. */
+export const LOCK_DELAY_MS = 500;
+/** Moves or rotations that may restart the lock timer before it runs out for good. */
+export const MAX_LOCK_RESETS = 15;
+export const SPRINT_GOAL_LINES = 40;
+export const GAME_MODES = Object.freeze(["marathon", "sprint"]);
 
 export const LINE_CLEAR_SCORES = Object.freeze([0, 100, 300, 500, 800]);
 
@@ -270,12 +278,14 @@ export function getPieceCells(type, rotation, x, y) {
 }
 
 export class TetrisEngine {
-  constructor({ rng = Math.random } = {}) {
+  constructor({ rng = Math.random, mode = "marathon" } = {}) {
     this.rng = typeof rng === "function" ? rng : Math.random;
+    this.mode = GAME_MODES.includes(mode) ? mode : "marathon";
     this.restart();
   }
 
-  restart() {
+  restart({ mode = this.mode } = {}) {
+    this.mode = GAME_MODES.includes(mode) ? mode : this.mode;
     this.board = createEmptyBoard();
     this.bag = [];
     this.queue = [];
@@ -288,7 +298,11 @@ export class TetrisEngine {
     this.combo = -1; // -1 = no active streak; 0 = 1st clear; >=1 = consecutive clears
     this.paused = false;
     this.gameOver = false;
+    this.completed = false;
+    this.backToBack = false; // true after a Tetris until a smaller clear breaks it
+    this.elapsedMs = 0;
     this.dropTimer = 0;
+    this.resetLockState();
     this.lastClearedRows = [];
     this.refillQueue();
     this.spawnNext();
@@ -333,6 +347,7 @@ export class TetrisEngine {
     }
     this.current = piece;
     this.dropTimer = 0;
+    this.resetLockState();
     return true;
   }
 
@@ -356,6 +371,32 @@ export class TetrisEngine {
       }
     }
     return true;
+  }
+
+  resetLockState() {
+    this.lockTimer = 0;
+    this.lockResets = 0;
+    this.lowestY = this.current ? this.current.y : -Infinity;
+  }
+
+  isGrounded() {
+    if (!this.current) return false;
+    const matrix = PIECES[this.current.type].rotations[this.current.rotation];
+    return !this.isValidPosition(matrix, this.current.x, this.current.y + 1);
+  }
+
+  /** Reaching a new lowest row earns a fresh lock window; shuffling in place does not. */
+  noteDescent() {
+    if (this.current && this.current.y > this.lowestY) this.resetLockState();
+  }
+
+  /** A player adjustment restarts a running lock timer, up to MAX_LOCK_RESETS times. */
+  noteAdjustment() {
+    this.noteDescent();
+    if (this.lockTimer > 0 && this.lockResets < MAX_LOCK_RESETS) {
+      this.lockTimer = 0;
+      this.lockResets += 1;
+    }
   }
 
   canAct() {
@@ -384,6 +425,8 @@ export class TetrisEngine {
     if (!this.isValidPosition(matrix, nx, ny)) return false;
     this.current.x = nx;
     this.current.y = ny;
+    if (dx !== 0) this.noteAdjustment();
+    else this.noteDescent();
     return true;
   }
 
@@ -423,6 +466,7 @@ export class TetrisEngine {
         this.current.x = x + kx;
         this.current.y = y + ky;
         this.current.rotation = nextRotation;
+        this.noteAdjustment();
         return true;
       }
     }
@@ -491,7 +535,10 @@ export class TetrisEngine {
     if (clearedRows.length > 0) {
       const count = clearedRows.length;
       const clearLevel = this.level;
-      const basePoints = (LINE_CLEAR_SCORES[count] || 0) * clearLevel;
+      const isBackToBack = count === 4 && this.backToBack;
+      this.backToBack = count === 4;
+      const basePoints = (LINE_CLEAR_SCORES[count] || 0) * clearLevel * (isBackToBack ? 1.5 : 1);
+      const clearedCells = clearedRows.map((r) => this.board[r].slice());
       this.combo += 1;
       const comboBonus = this.combo > 0 ? 50 * this.combo * clearLevel : 0;
       scoreDelta = basePoints + comboBonus;
@@ -509,7 +556,8 @@ export class TetrisEngine {
       this.board = remaining;
 
       this.lines += count;
-      this.level = 1 + Math.floor(this.lines / 10);
+      // Sprint measures placement speed, so gravity stays constant.
+      if (this.mode === "marathon") this.level = 1 + Math.floor(this.lines / 10);
       this.lastClearedRows = clearedRows.slice();
 
       events.push({
@@ -518,6 +566,8 @@ export class TetrisEngine {
         rows: clearedRows.slice(),
         scoreDelta,
         combo: this.combo,
+        backToBack: isBackToBack,
+        clearedCells,
         level: this.level
       });
     } else {
@@ -527,6 +577,14 @@ export class TetrisEngine {
 
     this.canHold = true;
     this.dropTimer = 0;
+
+    if (this.mode === "sprint" && this.lines >= SPRINT_GOAL_LINES) {
+      this.current = null;
+      this.completed = true;
+      this.gameOver = true;
+      events.push({ type: "complete", elapsedMs: this.elapsedMs });
+      return { locked: true, cleared: clearedRows.length, rows: clearedRows, scoreDelta, gameOver: true, events };
+    }
 
     if (lockedAboveBoard) {
       this.current = null;
@@ -612,19 +670,32 @@ export class TetrisEngine {
     const rows = [];
     let scoreDelta = 0;
 
-    this.dropTimer += dt;
+    let remaining = dt;
     let steps = 0;
     const maxSteps = 1000;
 
-    while (this.canAct() && steps < maxSteps) {
-      const interval = this.getDropInterval();
-      if (this.dropTimer < interval) break;
-      this.dropTimer -= interval;
+    while (this.canAct() && remaining > 0 && steps < maxSteps) {
       steps += 1;
 
-      if (this.move(0, 1)) {
-        moved = true;
+      if (!this.isGrounded()) {
+        const untilDrop = Math.max(0, this.getDropInterval() - this.dropTimer);
+        if (remaining < untilDrop) {
+          this.dropTimer += remaining;
+          this.elapsedMs += remaining;
+          break;
+        }
+        remaining -= untilDrop;
+        this.elapsedMs += untilDrop;
+        this.dropTimer = 0;
+        if (this.move(0, 1)) moved = true;
       } else {
+        const untilLock = Math.max(0, LOCK_DELAY_MS - this.lockTimer);
+        if (remaining < untilLock) {
+          this.lockTimer += remaining;
+          this.elapsedMs += remaining;
+          break;
+        }
+        this.elapsedMs += untilLock;
         const lockResult = this.lockCurrentPiece();
         locked = true;
         cleared += lockResult.cleared;
@@ -668,6 +739,11 @@ export class TetrisEngine {
       combo: this.combo > 0 ? this.combo : 0,
       paused: this.paused,
       gameOver: this.gameOver,
+      completed: this.completed,
+      mode: this.mode,
+      elapsedMs: this.elapsedMs,
+      backToBack: this.backToBack,
+      lockProgress: this.isGrounded() ? Math.min(1, this.lockTimer / LOCK_DELAY_MS) : 0,
       dropIntervalMs: this.getDropInterval()
     };
   }

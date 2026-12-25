@@ -6,6 +6,9 @@ import {
   BOARD_HEIGHT,
   PIECE_TYPES,
   PIECES,
+  LOCK_DELAY_MS,
+  MAX_LOCK_RESETS,
+  SPRINT_GOAL_LINES,
   getDropIntervalMs
 } from "../../public/games/tetris/tetrisEngine.js";
 
@@ -23,6 +26,7 @@ function createSeededRng(seed = 123456789) {
 function forceCurrentPiece(engine, type, x, y, rotation = 0) {
   engine.current = { type, x, y, rotation };
   engine.dropTimer = 0;
+  engine.resetLockState();
 }
 
 function fillRowExcept(engine, row, openCols = []) {
@@ -363,4 +367,78 @@ test("hardDrop emits valid drop metadata and subsequent lock for all 7 tetromino
       assert.equal(lockEv.cells.length, 4);
     }
   }
+});
+
+function fillRows(engine, rows, openCol) {
+  for (const r of rows) {
+    for (let c = 0; c < BOARD_WIDTH; c += 1) engine.board[r][c] = c === openCol ? null : "J";
+  }
+}
+
+test("lock delay is the same at every level and restarts on a successful adjustment", () => {
+  for (const level of [1, 15, 30]) {
+    const engine = new TetrisEngine({ rng: createSeededRng(3) });
+    engine.level = level;
+    forceCurrentPiece(engine, "O", 3, 18, 0);
+    assert.equal(engine.tick(LOCK_DELAY_MS - 1).locked, false, `level ${level} must not lock early`);
+    assert.equal(engine.moveRight(), true);
+    assert.equal(engine.tick(LOCK_DELAY_MS - 1).locked, false, "a move restarts the lock window");
+    assert.equal(engine.tick(1).locked, true);
+  }
+});
+
+test("lock delay cannot be stalled forever", () => {
+  const engine = new TetrisEngine({ rng: createSeededRng(3) });
+  forceCurrentPiece(engine, "T", 3, 18, 0);
+  let locked = false;
+  let adjustments = 0;
+  while (!locked && adjustments < 100) {
+    locked = engine.tick(LOCK_DELAY_MS - 50).locked;
+    if (locked) break;
+    if (adjustments % 2 === 0) engine.moveRight();
+    else engine.moveLeft();
+    adjustments += 1;
+  }
+  assert.equal(locked, true);
+  assert.ok(adjustments <= MAX_LOCK_RESETS + 1, `locked after ${adjustments} adjustments`);
+});
+
+test("back-to-back Tetrises score 1.5x until a smaller clear breaks the streak", () => {
+  const engine = new TetrisEngine({ rng: createSeededRng(5) });
+  const clearFour = () => {
+    fillRows(engine, [16, 17, 18, 19], 9);
+    forceCurrentPiece(engine, "I", 7, 16, 1);
+    engine.combo = -1; // isolate the streak bonus from the combo bonus
+    return engine.lockCurrentPiece();
+  };
+  const first = clearFour();
+  assert.equal(first.scoreDelta, 800);
+  assert.equal(first.events.find((e) => e.type === "tetris").backToBack, false);
+  const second = clearFour();
+  assert.equal(second.scoreDelta, 1200);
+  assert.equal(second.events.find((e) => e.type === "tetris").backToBack, true);
+
+  fillRows(engine, [19], 9);
+  forceCurrentPiece(engine, "I", 7, 16, 1);
+  engine.combo = -1;
+  engine.lockCurrentPiece();
+  assert.equal(engine.getState().backToBack, false);
+});
+
+test("Sprint holds gravity steady, finishes at 40 lines, and reports the elapsed time", () => {
+  const engine = new TetrisEngine({ rng: createSeededRng(8), mode: "sprint" });
+  engine.tick(300);
+  engine.lines = SPRINT_GOAL_LINES - 1;
+  fillRows(engine, [19], 9);
+  forceCurrentPiece(engine, "I", 7, 16, 1);
+  const result = engine.lockCurrentPiece();
+  assert.equal(result.gameOver, true);
+  assert.deepEqual(result.events.at(-1), { type: "complete", elapsedMs: 300 });
+  assert.equal(engine.getState().completed, true);
+  assert.equal(engine.getState().level, 1);
+
+  engine.restart();
+  assert.equal(engine.getState().mode, "sprint", "restart keeps the chosen mode");
+  assert.equal(engine.getState().completed, false);
+  assert.equal(engine.restart({ mode: "marathon" }).mode, "marathon");
 });

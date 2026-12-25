@@ -14,13 +14,20 @@ function toNonNegInt(value) {
   return Math.floor(num);
 }
 
+/** Sprint time is optional: the key is absent until a first finish. */
+function sprintRecord(raw) {
+  const ms = toNonNegInt(raw?.bestSprintMs);
+  return ms > 0 ? { bestSprintMs: ms } : {};
+}
+
 function normalizeStats(raw) {
   const base = defaultStats();
   if (!raw || typeof raw !== "object") return base;
   return {
     tetris: {
       highScore: toNonNegInt(raw.tetris?.highScore),
-      bestLines: toNonNegInt(raw.tetris?.bestLines)
+      bestLines: toNonNegInt(raw.tetris?.bestLines),
+      ...sprintRecord(raw.tetris)
     },
     alien: {
       highScore: toNonNegInt(raw.alien?.highScore),
@@ -89,6 +96,14 @@ export function createStorage() {
       const l = toNonNegInt(lines);
       if (s > stats.tetris.highScore) stats.tetris.highScore = s;
       if (l > stats.tetris.bestLines) stats.tetris.bestLines = l;
+      return write(stats);
+    },
+    /** Keep the fastest 40-line finish. */
+    recordSprint(elapsedMs) {
+      const stats = read();
+      const ms = toNonNegInt(elapsedMs);
+      const best = stats.tetris.bestSprintMs ?? 0;
+      if (ms > 0 && (best === 0 || ms < best)) stats.tetris.bestSprintMs = ms;
       return write(stats);
     },
     updateAlien(score, wave) {

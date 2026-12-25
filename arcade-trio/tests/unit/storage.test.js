@@ -94,3 +94,20 @@ test("sound safely handles failing localStorage and keeps mute state in memory",
   assert.equal(soundStale.setMuted(false), false);
   assert.equal(soundStale.isMuted(), false);
 });
+
+test("sprint record keeps the fastest finish and survives unrelated updates", (t) => {
+  let persisted = null;
+  withMockLocalStorage(t, {
+    getItem() { return persisted; },
+    setItem(_key, value) { persisted = value; }
+  });
+  const storage = createStorage();
+  assert.equal("bestSprintMs" in storage.getStats().tetris, false);
+  storage.recordSprint(90_000);
+  storage.recordSprint(120_000);
+  storage.recordSprint(0);
+  assert.equal(storage.getStats().tetris.bestSprintMs, 90_000);
+  storage.recordSprint(75_500.9);
+  storage.updateTetris(500, 12);
+  assert.deepEqual(createStorage().getStats().tetris, { highScore: 500, bestLines: 12, bestSprintMs: 75_500 });
+});
