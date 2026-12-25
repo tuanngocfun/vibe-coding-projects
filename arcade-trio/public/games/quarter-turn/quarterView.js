@@ -6,6 +6,8 @@ import { QuarterEngine } from "./quarterEngine.js";
 import { LEVELS } from "./quarterLevels.js";
 
 const DRAG_PX = 42;
+/** Laid out as the paths run on screen, so each button points the way you walk. */
+const PAD = [["left", "↖", "up and left"], ["up", "↗", "up and right"], ["down", "↙", "down and left"], ["right", "↘", "down and right"]];
 
 export function mount(container, ctx = {}) {
   const { sound, storage, settings, tokens } = ctx;
@@ -41,6 +43,9 @@ export function mount(container, ctx = {}) {
       </div>
       <div class="turn-buttons">
         <button type="button" class="key-btn is-primary" data-action="ccw" aria-label="Turn the building anticlockwise"><span aria-hidden="true">↺</span> Turn</button>
+        <div class="walk-pad" role="group" aria-label="Walk">
+          ${PAD.map(([action, arrow, label]) => `<button type="button" class="key-btn" data-action="${action}" aria-label="Walk ${label}"><span aria-hidden="true">${arrow}</span></button>`).join("")}
+        </div>
         <button type="button" class="key-btn is-primary" data-action="cw" aria-label="Turn the building clockwise">Turn <span aria-hidden="true">↻</span></button>
         <button type="button" class="key-btn" data-action="ride" data-role="ride" hidden>Ride the lift</button>
       </div>
@@ -55,7 +60,7 @@ export function mount(container, ctx = {}) {
     settings,
     steps: [
       { id: "quarter-turn", keys: "<kbd>Q</kbd> <kbd>E</kbd> Turn the building until paths join", touch: "Swipe sideways to turn the building" },
-      { id: "quarter-walk", keys: "Click pale stone to walk there", touch: "Tap pale stone to walk there" }
+      { id: "quarter-walk", keys: "Click pale stone to walk there", touch: "Tap pale stone, or use the arrows, to walk" }
     ]
   }) : null;
   const picker = createLevelPicker(stage.$('[data-role="levels"]'), {
@@ -201,6 +206,11 @@ export function mount(container, ctx = {}) {
   open(picker.level);
   stage.start(frame);
   return {
+    /** No clock to stop, but a walk in progress must not carry on behind Settings. */
+    pause() {
+      plan = [];
+      press = null;
+    },
     unmount() {
       coach?.destroy();
       stage.destroy();

@@ -21,12 +21,37 @@
   display: none;
 }
 
-.quarter-levels {
-  grid-template-columns: repeat(4, 1fr);
+.walk-pad {
+  display: none;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.walk-pad .key-btn {
+  min-width: 44px;
+  font-size: 1.2rem;
+  line-height: 1;
+}
+
+/* Fingers get step-by-step walking too; some tiles are hidden and cannot be tapped. */
+@media (any-pointer: coarse), (max-width: 760px) {
+  .walk-pad {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
 }
 
 @media (max-width: 760px) {
-  .quarter-levels {
-    grid-template-columns: repeat(8, 1fr);
+  .turn-buttons {
+    grid-template-columns: 1fr 1.35fr 1fr;
   }
+
+  .walk-pad {
+    grid-column: 2;
+  }
+}
+
+.quarter-view .quarter-levels {
+  grid-template-columns: repeat(4, 1fr);
 }

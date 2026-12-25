@@ -48,7 +48,7 @@ export const LEVELS = Object.freeze([
   },
   {
     id: "last-quarter", name: "Last Quarter", par: 9, size: 6,
-    note: "Three lamps, and then you can go home.",
+    note: "Three lamps, then home. One path runs behind a wall.",
     boxes: [[1, 4, 5, 4, 1, 1], [1, 0, 5, 1, 4, 1], [4, 0, 5, 1, 4, 1], [2, 5, 0, 1, 1, 2], [2, 0, 1, 1, 5, 1], [3, 2, 2, 3, 1, 1], [3, 0, 2, 1, 2, 1], [5, 0, 2, 1, 2, 1], [2, 1, 3, 1, 1, 2], [2, 0, 3, 1, 1, 1], [0, 4, 1, 1, 1, 4], [0, 0, 1, 1, 4, 1], [0, 0, 4, 1, 4, 1]],
     start: [4, 4, 5], door: [0, 4, 1], lamps: [[2, 5, 0], [5, 2, 2], [2, 1, 3]]
   }

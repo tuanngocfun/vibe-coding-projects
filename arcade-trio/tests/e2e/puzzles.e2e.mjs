@@ -105,6 +105,19 @@ export async function runPuzzlesE2E({ baseUrl, runWithErrorGuards }) {
     assert.equal(await text(page, "quarter-turns"), "1", "one swipe is one quarter turn");
   });
 
+  await runWithErrorGuards("Quarter Turn: Last Quarter can be finished by touch alone", PHONE, async (page) => {
+    await page.goto(`${baseUrl}/play/quarter-turn`, { waitUntil: "networkidle" });
+    await page.locator('[data-level="7"]').tap();
+    const path = await solution(page, "quarter-turn", "quarter", 7);
+    for (const action of path) {
+      await page.locator(`.stage-panel [data-action="${action}"]`).tap();
+      await page.waitForTimeout(action.endsWith("cw") ? 520 : 290);
+    }
+    await page.locator('[data-testid="quarter-result"]').waitFor({ state: "visible" });
+    assert.equal(await text(page, "quarter-lamps"), "3/3");
+    assert.ok((await stats(page)).quarterTurn["last-quarter"] > 0);
+  });
+
   await runWithErrorGuards("Switching through every game leaves one animation loop", DESKTOP, async (page) => {
     await page.addInitScript(() => {
       const real = window.requestAnimationFrame.bind(window);

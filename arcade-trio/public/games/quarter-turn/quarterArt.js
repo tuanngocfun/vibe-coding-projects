@@ -349,16 +349,17 @@ export function topPoint(engine, name, angle, y) {
   return projector(engine.size, angle)(x + 0.5, (y ?? own) + 1, z + 0.5);
 }
 
-/** The visible top under a screen point, or null. */
+/** The top drawn under a screen point, even when only part of it shows, or null. */
 export function topAt(engine, px, py) {
   const angle = engine.turn * HALF_PI;
-  for (const name of engine.visible.values()) {
+  for (const [name, [a, b]] of engine.keys) {
     const [x, y] = topPoint(engine, name, angle);
-    if (Math.abs(px - x) / U + Math.abs(py - y) / (U / 2) <= 1) return name;
+    if (Math.abs(px - x) / U + Math.abs(py - y) / (U / 2) > 1) continue;
+    const owner = engine.halves.get(`${px < x ? "L" : "R"}${a},${b}`).owner;
+    return owner && engine.isTop(owner) ? owner : null;
   }
   return null;
 }
-
 
 const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - (2 - 2 * t) ** 2 / 2);
 const TIMES = Object.freeze({ turn: 0.42, walk: 0.19, ride: 0.5 });

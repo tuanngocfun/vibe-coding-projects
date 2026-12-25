@@ -52,7 +52,9 @@ export class QuarterEngine {
       const y = this.raised & (1 << i) ? lift.high : lift.low;
       this.blocks.set(id(lift.x, y, lift.z), { x: lift.x, y, z: lift.z, lift: i });
     });
+    // Which surface shows in each half of each screen diamond; null means a wall.
     const halves = new Map();
+    this.halves = halves;
     const cover = (key, depth, owner) => {
       const seen = halves.get(key);
       if (!seen || seen.depth < depth) halves.set(key, { depth, owner });
