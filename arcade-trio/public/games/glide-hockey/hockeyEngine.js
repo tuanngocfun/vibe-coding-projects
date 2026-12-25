@@ -12,6 +12,9 @@ const DRAG = 0.22;
 const STEP = 1 / 240;
 const SERVE_DELAY = 0.8;
 const STALL_LIMIT = 5;
+const HOLD_LIMIT = 3;
+const SQUEEZE = 180;
+const MIN_RALLY_GAP = 0.12;
 
 /** speed: top mallet speed. reach: how far up it will attack. error: aim miss in units. think: seconds between looks. */
 export const LEVELS = Object.freeze({
@@ -44,12 +47,13 @@ export class HockeyEngine {
     this.puck = { x: TABLE.w / 2, y: TABLE.h / 2 + (side === 0 ? 70 : -70), vx: 0, vy: 0 };
     this.mallets = [0, 1].map((s) => {
       const y = s === 0 ? TABLE.h - 90 : 90;
-      return { x: TABLE.w / 2, y, vx: 0, vy: 0, tx: TABLE.w / 2, ty: y };
+      return { x: TABLE.w / 2, y, vx: 0, vy: 0, tx: TABLE.w / 2, ty: y, blocked: false };
     });
     this.rally = 0;
     this.lastHit = null;
+    this.lastHitAt = -1;
     this.serveTimer = SERVE_DELAY;
-    this.stall = 0;
+    this.settle();
   }
 
   get hot() {
@@ -65,9 +69,13 @@ export class HockeyEngine {
   /** Mallets chase this point at a limited speed and never leave their half. */
   aim(side, x, y) {
     const mallet = this.mallets[side];
+    [mallet.tx, mallet.ty] = this.home(side, Number(x) || 0, Number(y) || 0);
+  }
+
+  /** The nearest point to (x, y) where this side's mallet may stand. */
+  home(side, x, y) {
     const { w, h, mallet: r } = TABLE;
-    mallet.tx = clamp(Number(x) || 0, r, w - r);
-    mallet.ty = side === 0 ? clamp(Number(y) || 0, h / 2 + r, h - r) : clamp(Number(y) || 0, r, h / 2 - r);
+    return [clamp(x, r, w - r), side === 0 ? clamp(y, h / 2 + r, h - r) : clamp(y, r, h / 2 - r)];
   }
 
   update(dt) {
@@ -93,8 +101,10 @@ export class HockeyEngine {
       const ny = reach > 0 ? (dy / reach) * move : 0;
       mallet.x += nx;
       mallet.y += ny;
-      mallet.vx = nx / dt;
-      mallet.vy = ny / dt;
+      // A mallet stopped by a held puck is not swinging at it.
+      mallet.vx = mallet.blocked ? 0 : nx / dt;
+      mallet.vy = mallet.blocked ? 0 : ny / dt;
+      mallet.blocked = false;
     }
     const puck = this.puck;
     puck.x += puck.vx * dt;
@@ -104,8 +114,9 @@ export class HockeyEngine {
     puck.vy *= slow;
     for (const side of [0, 1]) this.strike(side);
     if (this.walls()) return;
-    for (const mallet of this.mallets) this.separate(mallet);
     this.unstick(dt);
+    this.separate();
+    this.limit();
   }
 
   strike(side) {
@@ -126,8 +137,10 @@ export class HockeyEngine {
     puck.vy -= 1.9 * closing * ny;
     this.limit();
     // A long push is one hit; only a change of side builds the rally.
-    if (this.lastHit !== side) {
+    // Two mallets pinching the puck are not a rally either.
+    if (this.lastHit !== side && this.clock - this.lastHitAt > MIN_RALLY_GAP) {
       this.lastHit = side;
+      this.lastHitAt = this.clock;
       this.rally += 1;
       this.longestRally = Math.max(this.longestRally, this.rally);
       if (this.rally === HOT_RALLY) this.events.push({ type: "hot" });
@@ -146,15 +159,14 @@ export class HockeyEngine {
   /** Returns true when a goal ended the point. */
   walls() {
     const { puck } = this;
-    const { w, h, goal, puck: r } = TABLE;
+    const { w, h, puck: r } = TABLE;
     const bounce = (axis) => {
       if (Math.abs(puck[axis]) > 60) this.events.push({ type: "wall", power: Math.min(1, Math.abs(puck[axis]) / 900), x: puck.x, y: puck.y });
       puck[axis] *= -WALL_BOUNCE;
     };
     if ((puck.x < r && puck.vx < 0) || (puck.x > w - r && puck.vx > 0)) bounce("vx");
     puck.x = clamp(puck.x, r, w - r);
-    const mouth = Math.abs(puck.x - w / 2) < goal / 2 - r * 0.35;
-    if (!mouth) {
+    if (!this.inMouth()) {
       if ((puck.y < r && puck.vy < 0) || (puck.y > h - r && puck.vy > 0)) bounce("vy");
       puck.y = clamp(puck.y, r, h - r);
       return false;
@@ -176,40 +188,88 @@ export class HockeyEngine {
     this.serve(1 - side);
   }
 
-  /** A puck pinned between a mallet and the wall slides out sideways instead of overlapping. */
-  separate(mallet) {
+  /** Keep the puck out of the rails. In the goal mouth it may go on through. */
+  contain() {
     const { puck } = this;
     const { w, h, puck: r } = TABLE;
-    const touch = r + TABLE.mallet;
-    const dx = puck.x - mallet.x;
-    const dy = puck.y - mallet.y;
-    const gap = Math.hypot(dx, dy);
-    if (gap >= touch - 0.01) return;
-    const againstSide = puck.x <= r + 0.5 || puck.x >= w - r - 0.5;
-    if (againstSide) {
-      const dir = dy >= 0 ? 1 : -1;
-      const open = Math.sqrt(Math.max(0, touch * touch - dx * dx));
-      puck.y = clamp(mallet.y + dir * open, r, h - r);
-      puck.vy = dir * Math.max(Math.abs(puck.vy), 180);
-    } else {
-      const dir = dx >= 0 ? 1 : -1;
-      const open = Math.sqrt(Math.max(0, touch * touch - dy * dy));
-      puck.x = clamp(mallet.x + dir * open, r, w - r);
-      puck.vx = dir * Math.max(Math.abs(puck.vx), 180);
+    puck.x = clamp(puck.x, r, w - r);
+    if (!this.inMouth()) puck.y = clamp(puck.y, r, h - r);
+  }
+
+  inMouth() {
+    return Math.abs(this.puck.x - TABLE.w / 2) < TABLE.goal / 2 - TABLE.puck * 0.35;
+  }
+
+  /** The puck gives way first; when a rail holds it, the mallet is stopped instead. */
+  separate() {
+    const { puck } = this;
+    const touch = TABLE.puck + TABLE.mallet;
+    const apart = (mallet) => {
+      const dx = puck.x - mallet.x;
+      const dy = puck.y - mallet.y;
+      const gap = Math.hypot(dx, dy);
+      return { gap, nx: gap > 0.001 ? dx / gap : 0, ny: gap > 0.001 ? dy / gap : mallet === this.mallets[0] ? -1 : 1 };
+    };
+    for (const mallet of this.mallets) {
+      const { gap, nx, ny } = apart(mallet);
+      if (gap >= touch) continue;
+      puck.x += nx * (touch - gap);
+      puck.y += ny * (touch - gap);
+    }
+    this.contain();
+    const railed = puck.x <= TABLE.puck || puck.x >= TABLE.w - TABLE.puck || puck.y <= TABLE.puck || puck.y >= TABLE.h - TABLE.puck;
+    for (const mallet of this.mallets) {
+      const { gap, nx, ny } = apart(mallet);
+      if (gap >= touch - 1e-6) continue;
+      [mallet.x, mallet.y] = this.home(this.mallets.indexOf(mallet), mallet.x - nx * (touch - gap), mallet.y - ny * (touch - gap));
+      if (apart(mallet).gap < touch - 1e-6) {
+        // The mallet is held by its own edge, so the puck has a free way along the rail.
+        const dx = puck.x - mallet.x;
+        puck.y = mallet.y + (ny >= 0 ? 1 : -1) * Math.sqrt(Math.max(0, touch * touch - dx * dx));
+      }
+      mallet.blocked = railed;
+      // Squeezed, the puck slips out sideways.
+      const alongX = Math.abs(nx) < Math.abs(ny);
+      const axis = alongX ? "vx" : "vy";
+      const out = (alongX ? nx : ny) >= 0 ? 1 : -1;
+      if (puck[axis] * out < SQUEEZE) puck[axis] = out * SQUEEZE;
     }
   }
 
-  /** Nobody can reach a dead puck on the centre line forever: drift it to whoever is owed it. */
+  /**
+   * Nobody may stop play. A puck held still goes to the other side; one lying
+   * out of reach drifts to whoever is owed it.
+   */
   unstick(dt) {
-    const { puck } = this;
-    const slow = Math.hypot(puck.vx, puck.vy) < 25;
+    const { puck, anchor } = this;
+    if (Math.hypot(puck.x - anchor.x, puck.y - anchor.y) > 12) {
+      this.anchor = { x: puck.x, y: puck.y };
+      this.held = 0;
+    } else if (this.serveTimer === 0) this.held += dt;
+    // Sliding from side to side without moving up or down is dead play too.
+    const slow = Math.abs(puck.vy) < 25;
     this.stall = slow && this.serveTimer === 0 ? this.stall + dt : 0;
-    if (this.stall < STALL_LIMIT) return;
+
+    const touching = this.mallets.findIndex((mallet) => Math.hypot(puck.x - mallet.x, puck.y - mallet.y) < TABLE.puck + TABLE.mallet + 3);
+    if (touching !== -1 && this.held >= HOLD_LIMIT) {
+      Object.assign(puck, { x: TABLE.w / 2, y: TABLE.h / 2 + (touching === 0 ? -70 : 70), vx: 0, vy: 0 });
+      this.rally = 0;
+      this.lastHit = null;
+      this.settle();
+      this.events.push({ type: "pinned", side: touching });
+    } else if (Math.max(this.stall, this.held) >= STALL_LIMIT) {
+      puck.vy = puck.y >= TABLE.h / 2 ? 120 : -120;
+      if (this.lastHit !== null) puck.vy = this.lastHit === 0 ? -160 : 160;
+      puck.vx = (TABLE.w / 2 - puck.x) * 0.8;
+      this.settle();
+      this.events.push({ type: "nudge" });
+    }
+  }
+
+  settle() {
     this.stall = 0;
-    puck.vy = puck.y >= TABLE.h / 2 ? 120 : -120;
-    if (this.lastHit !== null) puck.vy = this.lastHit === 0 ? -160 : 160;
-    puck.vx = (TABLE.w / 2 - puck.x) * 0.8;
-    this.events.push({ type: "nudge" });
+    this.held = 0;
+    this.anchor = { x: this.puck.x, y: this.puck.y };
   }
 
   think(dt) {

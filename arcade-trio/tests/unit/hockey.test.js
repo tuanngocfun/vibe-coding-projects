@@ -23,14 +23,16 @@ test("the puck stays on the table and never overlaps a mallet under wild play", 
     for (let i = 0; i < 60 * 60; i += 1) {
       if (engine.winner !== null) engine.restart();
       if (i % 4 === 0) for (const side of [0, 1]) engine.aim(side, rng() * TABLE.w, rng() * TABLE.h);
-      engine.update(1 / 60);
+      // Frame times wander as they do on a busy phone.
+      engine.update([1 / 60, 1 / 120, 1 / 30, 0.09, 0.0013][Math.floor(rng() * 5)]);
       const { puck, mallets } = engine;
       assert.ok(Number.isFinite(puck.x + puck.y + puck.vx + puck.vy), `seed ${seed}`);
       assert.ok(puck.x >= TABLE.puck - 0.01 && puck.x <= TABLE.w - TABLE.puck + 0.01, `x ${puck.x}`);
       assert.ok(puck.y > -TABLE.puck - 6 && puck.y < TABLE.h + TABLE.puck + 6, `y ${puck.y}`);
-      assert.ok(Math.hypot(puck.vx, puck.vy) <= 1151);
+      assert.ok(Math.hypot(puck.vx, puck.vy) <= 1150.01);
+      assert.ok(mallets[0].y >= TABLE.h / 2 + TABLE.mallet - 0.01 && mallets[1].y <= TABLE.h / 2 - TABLE.mallet + 0.01, "a mallet crossed the centre line");
       for (const mallet of mallets) {
-        assert.ok(Math.hypot(puck.x - mallet.x, puck.y - mallet.y) > TABLE.puck + TABLE.mallet - 7, `overlap, seed ${seed}, step ${i}`);
+        assert.ok(Math.hypot(puck.x - mallet.x, puck.y - mallet.y) > TABLE.puck + TABLE.mallet - 0.01, `overlap, seed ${seed}, step ${i}`);
       }
     }
   }
@@ -108,4 +110,65 @@ test("harder opponents really are harder", () => {
   const [easy, medium, hard] = ["easy", "medium", "hard"].map(margin);
   assert.ok(easy < medium && medium < hard, `margins ${easy}, ${medium}, ${hard}`);
   assert.ok(easy < 0, `Easy must be beatable, margin ${easy}`);
+});
+
+test("a puck held in a corner never overlaps, and goes to the other side", () => {
+  for (const [side, px, py, mx, my] of [[1, 343, 17, 331, 29], [1, 17, 17, 29, 29], [0, 343, 623, 331, 611], [0, 17, 623, 29, 611]]) {
+    const engine = quiet({ x: px, y: py, vx: 0, vy: 0 });
+    Object.assign(engine.mallets[side], { x: mx, y: my });
+    engine.aim(side, mx, my);
+    let freed = null;
+    let hits = 0;
+    for (let i = 0; i < 60 * 5 && freed === null; i += 1) {
+      engine.update(1 / 60);
+      const { puck, mallets } = engine;
+      assert.ok(Math.hypot(puck.x - mallets[side].x, puck.y - mallets[side].y) > TABLE.puck + TABLE.mallet - 0.01);
+      for (const event of engine.drainEvents()) {
+        if (event.type === "hit") hits += 1;
+        if (event.type === "pinned") freed = event.side;
+      }
+    }
+    assert.equal(freed, side, `corner ${px},${py}`);
+    assert.ok(hits < 5, `a held puck must not rattle, ${hits} hits`);
+    assert.ok(side === 0 ? engine.puck.y < TABLE.h / 2 : engine.puck.y > TABLE.h / 2, "the puck changes sides");
+  }
+});
+
+test("a puck squeezed on a straight wall slips free", () => {
+  const engine = quiet({ x: 343, y: 450, vx: 0, vy: 0 });
+  Object.assign(engine.mallets[0], { x: 250, y: 452 });
+  engine.aim(0, 331, 452);
+  for (let i = 0; i < 90; i += 1) engine.update(1 / 60);
+  assert.ok(Math.abs(engine.puck.y - 450) > 30, `puck stayed at ${engine.puck.y}`);
+});
+
+test("pinching the puck between both mallets is not a rally", () => {
+  const engine = quiet({ x: 180, y: 320, vx: 0, vy: 0 });
+  Object.assign(engine.mallets[0], { x: 180, y: 368 });
+  Object.assign(engine.mallets[1], { x: 180, y: 272 });
+  engine.aim(0, 180, 349);
+  engine.aim(1, 180, 291);
+  for (let i = 0; i < 6; i += 1) engine.update(1 / 60);
+  assert.ok(engine.rally <= 1, `rally ${engine.rally}`);
+});
+
+test("the puck never stands still for long, wherever the mallets rest", () => {
+  for (let seed = 1; seed <= 6; seed += 1) {
+    const rng = seeded(seed * 97);
+    const engine = new HockeyEngine({ rng, mode: "duo" });
+    let still = 0;
+    let from = { x: 0, y: 0 };
+    for (let i = 0; i < 60 * 120; i += 1) {
+      if (engine.winner !== null) engine.restart();
+      // Long holds in random places, corners included.
+      if (i % 200 === 0) for (const side of [0, 1]) engine.aim(side, rng() < 0.5 ? rng() * TABLE.w : TABLE.w * Math.round(rng()), rng() < 0.5 ? rng() * TABLE.h : TABLE.h * side);
+      engine.update(1 / 60);
+      still += 1;
+      if (Math.hypot(engine.puck.x - from.x, engine.puck.y - from.y) > 12) {
+        still = 0;
+        from = { x: engine.puck.x, y: engine.puck.y };
+      }
+      assert.ok(still < 60 * 7, `seed ${seed}: the puck stood still for seven seconds`);
+    }
+  }
 });

@@ -100,6 +100,39 @@ export async function runActionE2E({ baseUrl, runWithErrorGuards }) {
     assert.deepEqual(earned, ["hockey-win"]);
   });
 
+  await runWithErrorGuards("Glide Hockey: a win counts once even if the player restarts or leaves at once", DESKTOP, async (page) => {
+    const winNow = () => page.evaluate(() => new Promise((resolve) => {
+      const engine = window.__engine;
+      engine.score[0] = 6;
+      Object.assign(engine.puck, { x: 180, y: 30, vx: 0, vy: -900 });
+      Object.assign(engine.mallets[1], { x: 60, y: 200 });
+      const wait = () => (engine.winner === 0 ? resolve() : requestAnimationFrame(wait));
+      wait();
+    }));
+    const record = () => page.evaluate(() => JSON.parse(localStorage.getItem("arcade-trio:stats:v1"))?.hockey);
+    await openWithSpy(page, baseUrl, "glide-hockey", HOCKEY);
+    await page.waitForFunction(() => Boolean(window.__engine));
+
+    await winNow();
+    assert.equal(await page.locator('[data-testid="hockey-result"]').isVisible(), false, "the card is still to come");
+    await page.keyboard.press("r");
+    assert.deepEqual(await record(), { wins: 1, losses: 0 });
+
+    await page.waitForFunction(() => window.__engine.winner === null);
+    await winNow();
+    await page.locator('[data-action="back-hub"]').click();
+    assert.deepEqual(await record(), { wins: 2, losses: 0 });
+    assert.match(await page.locator('[data-stats-for="glide-hockey"]').textContent(), /2W/);
+    assert.equal(await page.locator(".token.is-earned").count(), 1);
+
+    await openWithSpy(page, baseUrl, "glide-hockey", HOCKEY);
+    await page.waitForFunction(() => Boolean(window.__engine));
+    await winNow();
+    await page.locator('[data-testid="hockey-result"]').waitFor({ state: "visible" });
+    await page.waitForTimeout(300);
+    assert.deepEqual(await record(), { wins: 3, losses: 0 }, "the result card must not count the match again");
+  });
+
   await runWithErrorGuards("Glide Hockey: two fingers move two strikers", PHONE, async (page) => {
     await openWithSpy(page, baseUrl, "glide-hockey", HOCKEY);
     await assertFits(page, "Glide Hockey phone");

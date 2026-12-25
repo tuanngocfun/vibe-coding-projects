@@ -169,24 +169,30 @@ export function mount(container, ctx = {}) {
         hitstop = 0.09;
         trail = [];
         callout = { text: event.points === 2 ? "Double goal" : "Goal", sub: `${engine.score[0]} – ${engine.score[1]}`, life: 1.1 };
+      } else if (event.type === "pinned") {
+        trail = [];
+        callout = { text: "Held too long", sub: "The puck changes sides", life: 1.3 };
       } else if (event.type === "win") {
+        settleMatch();
         resultDelay = 0.8;
       }
     }
   }
 
+  /** Save on the winning goal itself: the player may restart or leave before the result card. */
+  function settleMatch() {
+    if (mode !== "solo") return;
+    const won = engine.winner === 0;
+    storage?.recordHockey?.(won);
+    ctx.onStatsChange?.();
+    if (!won) return;
+    tokens?.award("hockey-win");
+    if (level === "hard") tokens?.award("hockey-hard");
+  }
+
   function finish() {
     const won = engine.winner === 0;
-    let title = won ? "Player one wins" : "Player two wins";
-    if (mode === "solo") {
-      title = won ? "You win" : "The AI wins";
-      storage?.recordHockey?.(won);
-      ctx.onStatsChange?.();
-      if (won) {
-        tokens?.award("hockey-win");
-        if (level === "hard") tokens?.award("hockey-hard");
-      }
-    }
+    const title = mode === "solo" ? (won ? "You win" : "The AI wins") : won ? "Player one wins" : "Player two wins";
     sound?.play(mode === "duo" || won ? "win" : "gameover");
     stage.showResult({
       title,
