@@ -1,4 +1,5 @@
 import { BOARD_HEIGHT, BOARD_WIDTH, PIECES } from "../games/tetris/tetrisEngine.js";
+import { TABLE } from "../games/glide-hockey/hockeyEngine.js";
 import { WORLD_WIDTH } from "../games/alien-shooter/alienEngine.js";
 
 /** Penalise height, holes and jagged surfaces; reward cleared lines. */
@@ -70,4 +71,12 @@ export function steerShip(engine) {
     if (player.x < 40) goal = player.x + 90;
   }
   engine.setInput({ left: goal < player.x - 8, right: goal > player.x + 8, fire: true });
+}
+
+/** Side 0 of an air hockey table: guard the goal, then hit whatever comes into reach. */
+export function steerMallet(engine) {
+  const { puck } = engine;
+  const guard = [TABLE.w / 2 + (puck.x - TABLE.w / 2) * 0.4, TABLE.h - 70];
+  const incoming = puck.y > TABLE.h * 0.55 && puck.y < engine.mallets[0].y;
+  engine.aim(0, ...(incoming ? [puck.x + (puck.x - TABLE.w / 2) * 0.08, puck.y] : guard));
 }
