@@ -1,3 +1,5 @@
+import { createMusic } from "./music.js";
+
 const MUTE_KEY = "arcade-trio:muted";
 
 export const SOUND_NAMES = Object.freeze([
@@ -14,7 +16,11 @@ export const SOUND_NAMES = Object.freeze([
   "capture",
   "check",
   "win",
-  "gameover"
+  "gameover",
+  "lock",
+  "nova",
+  "warn",
+  "token"
 ]);
 
 function readMuted() {
@@ -38,11 +44,26 @@ function getAudioContextCtor() {
   return globalThis.AudioContext || globalThis.webkitAudioContext || null;
 }
 
+/**
+ * Effects that repeat many times a minute drift up to 8% in pitch so they never
+ * sound machine-stamped. Musical cues stay in tune.
+ */
+const DRIFTING = new Set(["move", "rotate", "drop", "lock", "shoot", "hit", "explosion", "capture", "click"]);
+const DRIFT_CENTS = 133;
+
+/** Loud moments briefly pull the music down so they read clearly. */
+const DUCKING = new Set(["tetris", "explosion", "nova", "check", "win", "gameover", "token", "warn"]);
+const DUCK_GAIN = 0.55; // about -5 dB
+const DUCK_RECOVERY_S = 0.7;
+
+let driftCents = 0;
+
 function tone(ctx, { type = "square", freq = 440, endFreq = null, duration = 0.08, gain = 0.08, delay = 0 }) {
   const now = ctx.currentTime + delay;
   const osc = ctx.createOscillator();
   const amp = ctx.createGain();
   osc.type = type;
+  osc.detune.value = driftCents;
   osc.frequency.setValueAtTime(Math.max(20, freq), now);
   if (endFreq !== null && endFreq !== freq) {
     osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
@@ -52,23 +73,27 @@ function tone(ctx, { type = "square", freq = 440, endFreq = null, duration = 0.0
   amp.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
   osc.connect(amp);
-  amp.connect(ctx.destination);
+  amp.connect(ctx.sfxBus);
   osc.start(now);
   osc.stop(now + duration + 0.02);
 }
 
-function noiseBurst(ctx, { duration = 0.14, gain = 0.09, delay = 0, filterFreq = 900 }) {
-  const sampleRate = ctx.sampleRate || 44100;
-  const frameCount = Math.max(1, Math.floor(sampleRate * duration));
-  const buffer = ctx.createBuffer(1, frameCount, sampleRate);
-  const data = buffer.getChannelData(0);
-  for (let i = 0; i < frameCount; i += 1) {
-    data[i] = Math.random() * 2 - 1;
+/** One second of white noise, built once per audio context. */
+function getNoise(ctx) {
+  if (!ctx.arcadeNoise) {
+    const sampleRate = ctx.sampleRate || 44100;
+    const buffer = ctx.createBuffer(1, sampleRate, sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i += 1) data[i] = Math.random() * 2 - 1;
+    ctx.arcadeNoise = buffer;
   }
+  return ctx.arcadeNoise;
+}
 
+function noiseBurst(ctx, { duration = 0.14, gain = 0.09, delay = 0, filterFreq = 900 }) {
   const now = ctx.currentTime + delay;
   const src = ctx.createBufferSource();
-  src.buffer = buffer;
+  src.buffer = getNoise(ctx);
 
   const filter = ctx.createBiquadFilter();
   filter.type = "lowpass";
@@ -81,7 +106,7 @@ function noiseBurst(ctx, { duration = 0.14, gain = 0.09, delay = 0, filterFreq =
 
   src.connect(filter);
   filter.connect(amp);
-  amp.connect(ctx.destination);
+  amp.connect(ctx.sfxBus);
   src.start(now);
   src.stop(now + duration + 0.02);
 }
@@ -146,34 +171,104 @@ function synthesize(ctx, name) {
       tone(ctx, { type: "sawtooth", freq: 261.63, duration: 0.16, gain: 0.055, delay: 0.26 });
       tone(ctx, { type: "sawtooth", freq: 196, duration: 0.34, gain: 0.06, delay: 0.4 });
       break;
+    case "lock":
+      tone(ctx, { type: "triangle", freq: 130, endFreq: 90, duration: 0.05, gain: 0.07 });
+      break;
+    case "nova":
+      noiseBurst(ctx, { duration: 0.7, gain: 0.16, filterFreq: 2600 });
+      tone(ctx, { type: "sine", freq: 90, endFreq: 30, duration: 0.6, gain: 0.2 });
+      tone(ctx, { type: "sawtooth", freq: 1200, endFreq: 120, duration: 0.45, gain: 0.05 });
+      break;
+    case "warn":
+      tone(ctx, { type: "square", freq: 880, duration: 0.06, gain: 0.045 });
+      tone(ctx, { type: "square", freq: 880, duration: 0.06, gain: 0.045, delay: 0.11 });
+      break;
+    case "token":
+      tone(ctx, { type: "square", freq: 987.77, duration: 0.07, gain: 0.05 });
+      tone(ctx, { type: "square", freq: 1318.5, duration: 0.34, gain: 0.05, delay: 0.07 });
+      break;
     default:
       break;
   }
 }
 
-export function createSound() {
+export function createSound({ settings } = {}) {
   let muted = readMuted();
   let ctx = null;
+  let master = null;
+  let musicVolume = null;
+  let musicDuck = null;
+  let wantedTheme = null;
+
+  const volume = (name, fallback) => settings?.get(name) ?? fallback;
+
+  /** effects -> sfxBus -> master; music -> duck -> volume -> master. */
+  function buildGraph(audio) {
+    master = audio.createGain();
+    master.gain.value = muted ? 0 : 1;
+    master.connect(audio.destination);
+    audio.sfxBus = audio.createGain();
+    audio.sfxBus.gain.value = volume("sfxVolume", 0.8);
+    audio.sfxBus.connect(master);
+    musicVolume = audio.createGain();
+    musicVolume.gain.value = volume("musicVolume", 0.45);
+    musicVolume.connect(master);
+    musicDuck = audio.createGain();
+    musicDuck.connect(musicVolume);
+  }
 
   function ensureContext() {
-    if (ctx) {
-      if (ctx.state === "suspended" && typeof ctx.resume === "function") {
-        ctx.resume().catch(() => {});
+    if (!ctx) {
+      const Ctor = getAudioContextCtor();
+      if (!Ctor) return null;
+      try {
+        const audio = new Ctor();
+        buildGraph(audio);
+        ctx = audio;
+      } catch {
+        return null;
       }
-      return ctx;
     }
-    const Ctor = getAudioContextCtor();
-    if (!Ctor) return null;
-    try {
-      ctx = new Ctor();
-      if (ctx.state === "suspended" && typeof ctx.resume === "function") {
-        ctx.resume().catch(() => {});
-      }
-      return ctx;
-    } catch {
-      return null;
+    if (ctx.state === "suspended" && typeof ctx.resume === "function") {
+      ctx.resume().catch(() => {});
     }
+    return ctx;
   }
+
+  const music = createMusic({ getContext: () => ctx, getBus: () => musicDuck, getNoise });
+
+  function duck(audio) {
+    const now = audio.currentTime;
+    musicDuck.gain.cancelScheduledValues(now);
+    musicDuck.gain.setTargetAtTime(DUCK_GAIN, now, 0.015);
+    musicDuck.gain.setTargetAtTime(1, now + 0.18, DUCK_RECOVERY_S / 3);
+  }
+
+  function applyMute(nextMuted) {
+    muted = Boolean(nextMuted);
+    writeMuted(muted);
+    if (ctx) master.gain.setTargetAtTime(muted ? 0 : 1, ctx.currentTime, 0.01);
+    syncMusic();
+    return muted;
+  }
+
+  let playingTheme = null;
+  function syncMusic() {
+    const audible = !muted && volume("musicVolume", 0.45) > 0;
+    const next = audible ? wantedTheme : null;
+    if (next === playingTheme) return;
+    playingTheme = next;
+    if (next) music.start(next);
+    else music.stop();
+  }
+
+  settings?.subscribe?.(() => {
+    if (ctx) {
+      ctx.sfxBus.gain.setTargetAtTime(volume("sfxVolume", 0.8), ctx.currentTime, 0.02);
+      musicVolume.gain.setTargetAtTime(volume("musicVolume", 0.45), ctx.currentTime, 0.02);
+    }
+    syncMusic();
+  });
 
   return {
     play(name) {
@@ -181,23 +276,36 @@ export function createSound() {
       try {
         const audioCtx = ensureContext();
         if (!audioCtx) return;
+        driftCents = DRIFTING.has(name) ? (Math.random() * 2 - 1) * DRIFT_CENTS : 0;
         synthesize(audioCtx, name);
+        if (DUCKING.has(name)) duck(audioCtx);
       } catch {
         // Never break gameplay due to audio errors
       }
+    },
+    /** Browsers only allow audio after a gesture; call this from one. */
+    unlock() {
+      if (!muted) ensureContext();
+    },
+    startMusic(theme) {
+      wantedTheme = theme;
+      syncMusic();
+    },
+    stopMusic() {
+      wantedTheme = null;
+      syncMusic();
+    },
+    setIntensity(value) {
+      music.setIntensity(value);
     },
     isMuted() {
       return muted;
     },
     setMuted(nextMuted) {
-      muted = Boolean(nextMuted);
-      writeMuted(muted);
-      return muted;
+      return applyMute(nextMuted);
     },
     toggleMute() {
-      muted = !muted;
-      writeMuted(muted);
-      return muted;
+      return applyMute(!muted);
     }
   };
 }
