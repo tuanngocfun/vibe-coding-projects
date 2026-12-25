@@ -5,6 +5,7 @@ import {
   PIECES,
   PIECE_COLORS
 } from "./tetrisEngine.js";
+import { hasSystemModifier, releasePointerFocus } from "../../js/input.js";
 
 const PREVIEW_COUNT = 3;
 const CLEAR_FLASH_MS = 260;
@@ -959,7 +960,7 @@ export function mount(container, ctx = {}) {
 
   function onKeyDown(event) {
     if (!mounted) return;
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (hasSystemModifier(event)) return;
     if (isEditableTarget(event.target)) return;
 
     const code = event.code;
@@ -1038,7 +1039,10 @@ export function mount(container, ctx = {}) {
   const buttonListeners = [];
   root.querySelectorAll("[data-action]").forEach((btn) => {
     const action = btn.getAttribute("data-action");
-    const handler = () => performAction(action);
+    const handler = (event) => {
+      performAction(action);
+      releasePointerFocus(event);
+    };
     btn.addEventListener("click", handler);
     buttonListeners.push({ el: btn, type: "click", handler });
   });

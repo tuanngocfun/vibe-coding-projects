@@ -5,6 +5,7 @@ import {
   POWERUP_DURATIONS,
   WAVE_BANNER_DURATION
 } from "./alienEngine.js";
+import { releasePointerFocus } from "../../js/input.js";
 
 function createStarfield() {
   let seed = 0x5f3759df;
@@ -570,6 +571,7 @@ export function mount(container, ctx = {}) {
       playSfx("click");
       syncHud(engine.getState());
     }
+    releasePointerFocus(event);
   }
 
   // ==================== RENDERING ====================

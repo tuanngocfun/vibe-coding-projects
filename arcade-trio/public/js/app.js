@@ -1,5 +1,6 @@
 import { createSound } from "./sound.js";
 import { createStorage } from "./storage.js";
+import { releasePointerFocus } from "./input.js";
 
 const GAME_CATALOG = [
   {
@@ -434,10 +435,12 @@ function createApp() {
     });
 
     root.querySelectorAll('[data-action="toggle-mute"]').forEach((btn) => {
-      btn.addEventListener("click", () => {
+      btn.addEventListener("click", (event) => {
         const nextMuted = sound.toggleMute();
         syncMuteButtons();
         if (!nextMuted) sound.play("click");
+        // Otherwise Space would toggle mute instead of reaching the game.
+        releasePointerFocus(event);
       });
     });
   }

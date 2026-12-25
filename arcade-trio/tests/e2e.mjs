@@ -7,6 +7,7 @@ import { runPlatformE2E } from "./e2e/platform.e2e.mjs";
 import { runTetrisE2E } from "./e2e/tetris.e2e.mjs";
 import { runAlienE2E } from "./e2e/alien.e2e.mjs";
 import { runChessE2E } from "./e2e/chess.e2e.mjs";
+import { runRegressionE2E } from "./e2e/regressions.e2e.mjs";
 import { waitForDevServerReady } from "./e2e/server-ready.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -169,10 +170,20 @@ async function run() {
     const runWithErrorGuards = createErrorGuardRunner(browser);
     const deps = { browser, baseUrl, runWithErrorGuards };
 
-    await runPlatformE2E(deps);
-    await runTetrisE2E(deps);
-    await runAlienE2E(deps);
-    await runChessE2E(deps);
+    // Optional filter for local iteration: `node tests/e2e.mjs tetris chess`.
+    const suites = {
+      platform: runPlatformE2E,
+      tetris: runTetrisE2E,
+      alien: runAlienE2E,
+      chess: runChessE2E,
+      regressions: runRegressionE2E
+    };
+    const requested = process.argv.slice(2);
+    const unknown = requested.filter((name) => !Object.hasOwn(suites, name));
+    if (unknown.length > 0) throw new Error(`Unknown E2E suite: ${unknown.join(", ")}`);
+    for (const [name, runSuite] of Object.entries(suites)) {
+      if (requested.length === 0 || requested.includes(name)) await runSuite(deps);
+    }
 
     console.log("All E2E checks passed cleanly!");
   } catch (err) {
