@@ -3,8 +3,18 @@ import { TOKENS } from "./tokens.js";
 const DECKS = {
   tetris: '<i class="stick"></i><i class="btn-dot"></i><i class="btn-dot"></i>',
   "alien-shooter": '<i class="stick"></i><i class="btn-dot"></i><i class="btn-dot"></i><i class="btn-dot"></i>',
-  chess: '<i class="clock"><b></b><b></b></i>'
+  chess: '<i class="clock"><b></b><b></b></i>',
+  tidewall: '<i class="stick"></i><i class="btn-dot"></i>',
+  "glide-hockey": '<i class="trackball"></i><i class="btn-dot"></i>',
+  signwright: '<i class="stick"></i><i class="btn-dot"></i>',
+  "quarter-turn": '<i class="btn-dot"></i><i class="trackball"></i><i class="btn-dot"></i>'
 };
+
+/** Kept as numbers so the hub does not load the puzzle data just to count it. */
+export const LEVEL_COUNTS = Object.freeze({
+  signwright: { record: "signwright", total: 10, noun: "levels" },
+  "quarter-turn": { record: "quarterTurn", total: 8, noun: "buildings" }
+});
 
 export function formatStatsBadge(id, stats) {
   if (id === "tetris") {
@@ -14,6 +24,14 @@ export function formatStatsBadge(id, stats) {
   }
   if (id === "alien-shooter") {
     return `Best <strong>${stats.alien.highScore.toLocaleString()}</strong> · Wave ${stats.alien.bestWave}`;
+  }
+  if (id === "tidewall") {
+    return `Best <strong>${stats.tidewall.bestDistance.toLocaleString()} m</strong> · ${stats.tidewall.bestFloats} floats`;
+  }
+  if (id === "glide-hockey") return `<strong>${stats.hockey.wins}W</strong> / ${stats.hockey.losses}L vs AI`;
+  if (id in LEVEL_COUNTS) {
+    const { record, total, noun } = LEVEL_COUNTS[id];
+    return `<strong>${Object.keys(stats[record]).length}</strong> of ${total} ${noun} solved`;
   }
   const { wins, draws, losses } = stats.chess;
   return `<strong>${wins}W</strong> / ${draws}D / ${losses}L vs AI`;
@@ -26,14 +44,14 @@ export function formatSprint(ms) {
   return `${minutes}:${String(seconds).padStart(2, "0")}.${totalTenths % 10}`;
 }
 
-function renderToken(token, earned) {
+function renderToken(token, earned, gameTitle) {
   const hidden = token.secret && !earned;
   return `
     <li class="token${earned ? " is-earned" : ""}">
       <span class="token-coin${earned ? " is-earned" : ""}" aria-hidden="true">${hidden ? "?" : token.stamp}</span>
       <span class="token-text">
         <strong>${hidden ? "Secret token" : token.name}</strong>
-        <small>${hidden ? "Hidden somewhere in Chess" : token.goal}${earned ? '<span class="sr-only"> (earned)</span>' : ""}</small>
+        <small>${hidden ? `Hidden somewhere in ${gameTitle}` : token.goal}${earned ? '<span class="sr-only"> (earned)</span>' : ""}</small>
       </span>
     </li>`;
 }
@@ -58,22 +76,38 @@ export function renderHubHtml({ games, stats, tokens, muteButton, settingsButton
     </article>`).join("");
 
   const earnedCount = tokens.count();
+  const titles = new Map(games.map((game) => [game.id, game.title]));
+  const tokenMachine = `
+    <aside class="cabinet cab-tokens" aria-label="Token machine">
+      <header class="cab-marquee"><h2 class="cab-title">Tokens</h2></header>
+      <div class="cab-bezel">
+        <div class="token-rack" aria-hidden="true">${TOKENS.map((token) =>
+          `<i${tokens.has(token.id) ? ' class="is-earned"' : ""}></i>`).join("")}</div>
+      </div>
+      <div class="cab-deck" aria-hidden="true"><i class="coin-slot"></i></div>
+      <div class="cab-body">
+        <p class="cab-desc">Every machine pays out for something clever.</p>
+        <p class="cab-stats"><strong>${earnedCount}</strong> of ${TOKENS.length} earned</p>
+        <a class="launch-btn" href="#token-title">How to earn them</a>
+      </div>
+      <div class="cab-shadow" aria-hidden="true"></div>
+    </aside>`;
   return `
-    <section class="hub-screen" data-screen="hub" aria-label="Arcade Trio game hub">
+    <section class="hub-screen" data-screen="hub" aria-label="After Hours Arcade game hub">
       <header class="hub-header">
         <div>
-          <h1 class="hub-title">Arcade Trio</h1>
-          <p class="hub-tagline">Three machines, lights low, no coins needed.</p>
+          <h1 class="hub-title">After Hours Arcade</h1>
+          <p class="hub-tagline">Seven machines, lights low, no coins needed.</p>
         </div>
         <div class="hub-header-actions">${muteButton}${settingsButton}</div>
       </header>
-      <div class="games-grid">${cabinets}</div>
+      <div class="games-grid">${cabinets}${tokenMachine}</div>
       <section class="token-tray" aria-labelledby="token-title">
         <header>
           <h2 id="token-title">Token tray</h2>
           <p>${earnedCount} of ${TOKENS.length} earned</p>
         </header>
-        <ul>${TOKENS.map((token) => renderToken(token, tokens.has(token.id))).join("")}</ul>
+        <ul>${TOKENS.map((token) => renderToken(token, tokens.has(token.id), titles.get(token.game))).join("")}</ul>
       </section>
       <footer class="hub-footer">Scores, tokens and settings stay in this browser.</footer>
     </section>`;

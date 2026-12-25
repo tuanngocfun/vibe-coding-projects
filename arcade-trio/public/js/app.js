@@ -270,6 +270,10 @@ function createApp() {
         openGame(targetId, { pushState: true });
       });
     });
+    // The switcher scrolls when it runs out of room; keep the current game in sight.
+    const nav = root.querySelector(".switcher-nav");
+    const pill = nav.querySelector(".is-active");
+    nav.scrollLeft = pill.offsetLeft - nav.offsetLeft - (nav.clientWidth - pill.offsetWidth) / 2;
 
     bindBarButtons();
   }
@@ -309,7 +313,7 @@ function createApp() {
     if (pushState && window.location.pathname !== "/") {
       window.history.pushState({ screen: "hub" }, "", "/");
     }
-    document.title = "Arcade Trio — Tetris, Alien Shooter & Chess";
+    document.title = "After Hours Arcade — seven browser games";
     renderHub();
   }
 
@@ -327,7 +331,7 @@ function createApp() {
       window.history.pushState({ screen: "game", gameId: game.id }, "", game.route);
     }
 
-    document.title = `${game.title} — Arcade Trio`;
+    document.title = `${game.title} — After Hours Arcade`;
     renderGameShell(game);
 
     const container = root.querySelector("[data-game-container]");

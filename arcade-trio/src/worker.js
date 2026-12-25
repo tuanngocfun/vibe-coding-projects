@@ -109,7 +109,7 @@ export default {
       return methodNotAllowed(method, "GET, HEAD", false);
     }
 
-    // The client router recognizes the hub and the three game routes.
+    // The client router recognizes the hub and the game routes.
     // Do not answer broken asset URLs (or unrelated paths) with HTML and a 200.
     const isAppRoute = pathname === "/" || pathname === "/play" ||
       pathname === "/play/" || GAMES.some(({ route }) =>

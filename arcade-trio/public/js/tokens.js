@@ -15,7 +15,19 @@ export const TOKENS = Object.freeze([
   { id: "chess-win", game: "chess", stamp: "1–0", name: "First Win", goal: "Beat the AI" },
   { id: "chess-quick", game: "chess", stamp: "25", name: "Miniature", goal: "Beat the AI in 25 moves or fewer" },
   { id: "chess-expert", game: "chess", stamp: "EX", name: "Expert Slayer", goal: "Beat Expert without hints or undo" },
-  { id: "chess-under", game: "chess", stamp: "=N", name: "Less Is More", goal: "Promote a pawn to something other than a queen", secret: true }
+  { id: "chess-under", game: "chess", stamp: "=N", name: "Less Is More", goal: "Promote a pawn to something other than a queen", secret: true },
+  { id: "tide-500", game: "tidewall", stamp: "500", name: "Half a Kilometre", goal: "Run 500 m along the Tidewall" },
+  { id: "tide-floats", game: "tidewall", stamp: "×100", name: "Glass Collector", goal: "Gather 100 floats in one run" },
+  { id: "tide-corners", game: "tidewall", stamp: "90°", name: "Ten Corners", goal: "Take 10 corners in one run" },
+  { id: "hockey-win", game: "glide-hockey", stamp: "7", name: "First to Seven", goal: "Beat the AI at Glide Hockey" },
+  { id: "hockey-hot", game: "glide-hockey", stamp: "HOT", name: "Hot Puck", goal: "Keep a rally going for eight hits" },
+  { id: "hockey-hard", game: "glide-hockey", stamp: "H", name: "Cold Hands", goal: "Beat the AI on Hard" },
+  { id: "sign-first", game: "signwright", stamp: "ON", name: "Apprentice", goal: "Light a bulb in Signwright" },
+  { id: "sign-all", game: "signwright", stamp: "10", name: "Shift Over", goal: "Solve all ten Signwright levels" },
+  { id: "sign-self", game: "signwright", stamp: "I", name: "Self Made", goal: "Become the bulb yourself", secret: true },
+  { id: "quarter-first", game: "quarter-turn", stamp: "¼", name: "First Lamp", goal: "Finish a Quarter Turn building" },
+  { id: "quarter-par", game: "quarter-turn", stamp: "PAR", name: "No Wasted Turns", goal: "Finish building 4 or later in the fewest turns" },
+  { id: "quarter-all", game: "quarter-turn", stamp: "8", name: "City of Lamps", goal: "Finish all eight buildings" }
 ].map(Object.freeze));
 
 const TOKEN_IDS = new Set(TOKENS.map((token) => token.id));

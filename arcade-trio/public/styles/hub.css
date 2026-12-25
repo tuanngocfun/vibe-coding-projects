@@ -172,7 +172,7 @@ input:focus-visible {
 /* ==================== HUB ==================== */
 .hub-screen {
   width: 100%;
-  max-width: 1180px;
+  max-width: 1320px;
   margin: 0 auto;
   padding: 24px 20px 36px;
 }
@@ -205,8 +205,8 @@ input:focus-visible {
 .games-grid {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: clamp(18px, 3.4vw, 44px);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 58px clamp(14px, 2vw, 28px);
   margin-top: 28px;
   padding: 0 6px 54px;
 }
@@ -246,6 +246,36 @@ input:focus-visible {
   --light: #ffd98a;
 }
 
+.cabinet[data-game="tidewall"] {
+  --shell: #1f4a6e;
+  --shell-dark: #102a42;
+  --light: #8ecbff;
+}
+
+.cabinet[data-game="glide-hockey"] {
+  --shell: #6b2459;
+  --shell-dark: #3a1131;
+  --light: #ff9fce;
+}
+
+.cabinet[data-game="signwright"] {
+  --shell: #4c5a2a;
+  --shell-dark: #272f14;
+  --light: #c4f07c;
+}
+
+.cabinet[data-game="quarter-turn"] {
+  --shell: #3a3f86;
+  --shell-dark: #1d2050;
+  --light: #c9baff;
+}
+
+.cab-tokens {
+  --shell: #2f3b38;
+  --shell-dark: #182220;
+  --light: #f3ead7;
+}
+
 /* Lit marquee: the only surface on each machine that emits light. */
 .cab-marquee {
   position: relative;
@@ -266,7 +296,7 @@ input:focus-visible {
 .cab-title {
   font-family: var(--font-sign);
   font-weight: 400;
-  font-size: clamp(1.15rem, 2.1vw, 1.55rem);
+  font-size: clamp(1.1rem, 1.7vw, 1.35rem);
   line-height: 1.02;
 }
 
@@ -370,6 +400,50 @@ input:focus-visible {
   background: linear-gradient(#2a180c, #2a180c) 50% 4px / 2px 9px no-repeat, var(--cream);
 }
 
+.cab-deck .trackball {
+  width: 30px;
+  height: 22px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 28%, #fff 0 8%, var(--light) 26%, color-mix(in srgb, var(--light) 45%, #000) 100%);
+  box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.4);
+}
+
+.cab-deck .coin-slot {
+  width: 8px;
+  height: 28px;
+  border-radius: 2px;
+  background: #050a09;
+  box-shadow: 0 0 0 7px var(--brass);
+}
+
+/* One hole per token; earned ones are filled with brass. */
+.token-rack {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  padding: 10px;
+  border: 3px solid #050a09;
+  border-radius: 10px;
+  background: #0a1211;
+}
+
+.token-rack i {
+  width: 74%;
+  aspect-ratio: 1;
+  border: 2px solid #33443f;
+  border-radius: 50%;
+  background: #050a09;
+}
+
+.token-rack i.is-earned {
+  border-color: #8d6420;
+  background: var(--brass);
+  box-shadow: inset 0 0 0 2px #f7d891;
+}
+
 .cab-body {
   flex: 1;
   display: flex;
@@ -394,8 +468,12 @@ input:focus-visible {
 }
 
 .launch-btn {
+  display: grid;
+  place-items: center;
   width: 100%;
   min-height: 50px;
+  text-align: center;
+  text-decoration: none;
   background: var(--cream);
   color: #1c120a;
   font-size: 1.1rem;
@@ -716,10 +794,15 @@ kbd.key {
 
 .switcher-nav {
   display: flex;
+  flex: 0 1 auto;
   gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
 .switcher-pill {
+  flex: none;
   min-height: 44px;
   padding: 0 14px;
   border: 0;
@@ -746,6 +829,22 @@ kbd.key {
 
 .switcher-pill.is-active[data-switch="chess"] {
   border-bottom-color: var(--brass);
+}
+
+.switcher-pill.is-active[data-switch="tidewall"] {
+  border-bottom-color: #8ecbff;
+}
+
+.switcher-pill.is-active[data-switch="glide-hockey"] {
+  border-bottom-color: #ff9fce;
+}
+
+.switcher-pill.is-active[data-switch="signwright"] {
+  border-bottom-color: #c4f07c;
+}
+
+.switcher-pill.is-active[data-switch="quarter-turn"] {
+  border-bottom-color: #c9baff;
 }
 
 .game-stage {
@@ -794,13 +893,17 @@ kbd.key {
 }
 
 /* ==================== RESPONSIVE ==================== */
-@media (max-width: 900px) {
-  .bar-btn .settings-label {
+@media (max-width: 1080px) {
+  .bar-btn .settings-label,
+  .bar-btn .mute-label {
     display: none;
   }
+}
 
-  .cab-title {
-    font-size: 1.05rem;
+@media (max-width: 1000px) {
+  .games-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 58px 26px;
   }
 }
 
@@ -859,6 +962,11 @@ kbd.key {
     font-size: 0.96rem;
   }
 
+  .launch-btn {
+    padding: 6px 8px;
+    font-size: 1rem;
+  }
+
   .cab-shadow {
     left: 6px;
     right: 6px;
@@ -866,8 +974,24 @@ kbd.key {
     height: 20px;
   }
 
+  .token-rack {
+    padding: 5px;
+  }
+
   .token-tray ul {
-    grid-template-columns: 1fr;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px 10px;
+  }
+
+  .token {
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .token-coin {
+    width: 38px;
+    height: 38px;
+    font-size: 0.76rem;
   }
 
   .mute-label {
@@ -886,9 +1010,8 @@ kbd.key {
   }
 
   .switcher-pill {
-    flex: 1;
     min-height: 40px;
-    padding: 0 4px;
+    padding: 0 9px;
     font-size: 0.95rem;
   }
 
