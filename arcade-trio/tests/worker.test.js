@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/worker.js";
 
+const GAME_IDS = ["tetris", "alien-shooter", "chess", "tidewall", "glide-hockey", "signwright", "quarter-turn"];
+
 function createMockEnv(requestedUrls = []) {
   return {
     ASSETS: {
@@ -9,7 +11,7 @@ function createMockEnv(requestedUrls = []) {
         const url = new URL(request.url);
         requestedUrls.push(url.pathname);
         if (url.pathname === "/index.html") {
-          return new Response("<!DOCTYPE html><html><body>Arcade Trio</body></html>", {
+          return new Response("<!DOCTYPE html><html><body>After Hours Arcade</body></html>", {
             status: 200,
             headers: {
               "Content-Type": "text/html; charset=utf-8"
@@ -22,7 +24,7 @@ function createMockEnv(requestedUrls = []) {
   };
 }
 
-test("GET /api/health returns 200 JSON with service status and all 3 games", async () => {
+test("GET /api/health returns 200 JSON with service status and every game", async () => {
   const env = createMockEnv();
   const res = await worker.fetch(new Request("https://example.com/api/health"), env);
 
@@ -34,11 +36,11 @@ test("GET /api/health returns 200 JSON with service status and all 3 games", asy
   const body = await res.json();
   assert.equal(body.ok, true);
   assert.equal(body.service, "arcade-trio");
-  assert.deepEqual(body.games, ["tetris", "alien-shooter", "chess"]);
+  assert.deepEqual(body.games, GAME_IDS);
   assert.equal(typeof body.timestamp, "string");
 });
 
-test("GET /api/games returns 200 JSON array of 3 games with required metadata", async () => {
+test("GET /api/games returns 200 JSON array of every game with required metadata", async () => {
   const env = createMockEnv();
   const res = await worker.fetch(new Request("https://example.com/api/games"), env);
 
@@ -47,10 +49,10 @@ test("GET /api/games returns 200 JSON array of 3 games with required metadata", 
 
   const games = await res.json();
   assert.ok(Array.isArray(games));
-  assert.equal(games.length, 3);
+  assert.equal(games.length, GAME_IDS.length);
   assert.deepEqual(
     games.map((g) => g.id),
-    ["tetris", "alien-shooter", "chess"]
+    GAME_IDS
   );
 
   for (const game of games) {
@@ -73,7 +75,8 @@ test("GET /api/does-not-exist returns 404 JSON Not Found", async () => {
 });
 
 test("GET game routes fall back to /index.html with security headers", async () => {
-  for (const route of ["/", "/play", "/play/", "/play/tetris", "/play/alien-shooter", "/play/chess", "/play/chess/"]) {
+  for (const route of ["/", "/play", "/play/", "/play/tetris", "/play/alien-shooter", "/play/chess", "/play/chess/",
+    "/play/tidewall", "/play/glide-hockey", "/play/signwright", "/play/quarter-turn"]) {
     const requestedUrls = [];
     const env = createMockEnv(requestedUrls);
     const res = await worker.fetch(new Request(`https://example.com${route}`), env);
@@ -82,7 +85,7 @@ test("GET game routes fall back to /index.html with security headers", async () 
     assert.deepEqual(requestedUrls, ["/index.html"], `Expected /index.html fetch for ${route}`);
     assert.equal(res.headers.get("x-content-type-options"), "nosniff");
     assert.equal(res.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
-    assert.match(await res.text(), /Arcade Trio/);
+    assert.match(await res.text(), /After Hours Arcade/);
   }
 });
 

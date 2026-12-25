@@ -266,7 +266,7 @@ export async function runRegressionE2E({ baseUrl, runWithErrorGuards }) {
     });
     await page.goto(baseUrl, { waitUntil: "networkidle" });
     assert.equal(await page.locator(".token.is-earned").count(), 1);
-    assert.equal(await page.locator(".token").count(), 12);
+    assert.equal(await page.locator(".token").count(), 24);
     const snapshot = () => page.evaluate(() => [...document.querySelectorAll("[data-attract]")].map((canvas) => canvas.toDataURL()));
     const before = await snapshot();
     await page.waitForTimeout(1600);
