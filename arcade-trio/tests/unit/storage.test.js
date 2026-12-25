@@ -56,7 +56,11 @@ test("storage safely handles throwing getItem and recovers in memory", (t) => {
   assert.deepEqual(storage.getStats(), {
     tetris: { highScore: 0, bestLines: 0 },
     alien: { highScore: 0, bestWave: 0 },
-    chess: { wins: 0, draws: 0, losses: 0 }
+    chess: { wins: 0, draws: 0, losses: 0 },
+    tidewall: { bestDistance: 0, bestFloats: 0 },
+    hockey: { wins: 0, losses: 0 },
+    signwright: {},
+    quarterTurn: {}
   });
   storage.recordChess("draw");
   storage.recordChess("loss");
@@ -110,4 +114,24 @@ test("sprint record keeps the fastest finish and survives unrelated updates", (t
   storage.recordSprint(75_500.9);
   storage.updateTetris(500, 12);
   assert.deepEqual(createStorage().getStats().tetris, { highScore: 500, bestLines: 12, bestSprintMs: 75_500 });
+});
+
+test("new games keep their best results and ignore damaged progress", (t) => {
+  let persisted = JSON.stringify({ tetris: { highScore: 7 }, signwright: { "open-late": 9, "bad id!": 3, zero: 0 }, quarterTurn: "no" });
+  withMockLocalStorage(t, { getItem: () => persisted, setItem: (_, value) => { persisted = value; } });
+  const storage = createStorage();
+  assert.deepEqual(storage.getStats().signwright, { "open-late": 9 });
+  assert.deepEqual(storage.getStats().quarterTurn, {});
+  storage.recordLevel("signwright", "open-late", 12);
+  storage.recordLevel("quarterTurn", "first-lamp", 4);
+  storage.recordTidewall(320.9, 11);
+  storage.recordTidewall(120, 30);
+  storage.recordHockey(true);
+  storage.recordHockey(false);
+  const stats = createStorage().getStats();
+  assert.equal(stats.signwright["open-late"], 9, "a longer solution must not replace a shorter one");
+  assert.deepEqual(stats.quarterTurn, { "first-lamp": 4 });
+  assert.deepEqual(stats.tidewall, { bestDistance: 320, bestFloats: 30 });
+  assert.deepEqual(stats.hockey, { wins: 1, losses: 1 });
+  assert.equal(stats.tetris.highScore, 7, "older records must survive");
 });

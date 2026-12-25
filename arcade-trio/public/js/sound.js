@@ -20,7 +20,12 @@ export const SOUND_NAMES = Object.freeze([
   "lock",
   "nova",
   "warn",
-  "token"
+  "token",
+  "glass",
+  "splash",
+  "puck",
+  "buzz",
+  "turn"
 ]);
 
 function readMuted() {
@@ -48,7 +53,7 @@ function getAudioContextCtor() {
  * Effects that repeat many times a minute drift up to 8% in pitch so they never
  * sound machine-stamped. Musical cues stay in tune.
  */
-const DRIFTING = new Set(["move", "rotate", "drop", "lock", "shoot", "hit", "explosion", "capture", "click"]);
+const DRIFTING = new Set(["move", "rotate", "drop", "lock", "shoot", "hit", "explosion", "capture", "click", "glass", "puck", "turn"]);
 const DRIFT_CENTS = 133;
 
 /** Loud moments briefly pull the music down so they read clearly. */
@@ -186,6 +191,24 @@ function synthesize(ctx, name) {
     case "token":
       tone(ctx, { type: "square", freq: 987.77, duration: 0.07, gain: 0.05 });
       tone(ctx, { type: "square", freq: 1318.5, duration: 0.34, gain: 0.05, delay: 0.07 });
+      break;
+    case "glass":
+      tone(ctx, { type: "sine", freq: 1568, endFreq: 1720, duration: 0.09, gain: 0.05 });
+      break;
+    case "splash":
+      noiseBurst(ctx, { duration: 0.9, gain: 0.2, filterFreq: 1500 });
+      break;
+    case "puck":
+      tone(ctx, { type: "triangle", freq: 720, endFreq: 340, duration: 0.05, gain: 0.09 });
+      noiseBurst(ctx, { duration: 0.03, gain: 0.05, filterFreq: 4200 });
+      break;
+    case "buzz":
+      tone(ctx, { type: "sawtooth", freq: 118, duration: 0.16, gain: 0.04 });
+      tone(ctx, { type: "square", freq: 1180, duration: 0.05, gain: 0.02 });
+      break;
+    case "turn":
+      tone(ctx, { type: "sine", freq: 196, endFreq: 261, duration: 0.3, gain: 0.09 });
+      noiseBurst(ctx, { duration: 0.26, gain: 0.03, filterFreq: 700 });
       break;
     default:
       break;
