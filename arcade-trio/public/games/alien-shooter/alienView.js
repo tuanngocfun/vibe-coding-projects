@@ -307,6 +307,7 @@ export function mount(container, ctx = {}) {
         nova = { x: ev.x, y: ev.y, age: 0 };
         flash = 0.5;
         coach?.done("alien-nova");
+        persistStats(state);
       } else if (ev.type === "lock_on" || ev.type === "boss_wave") {
         playSfx("warn");
       } else if (ev.type === "player_hit") {
@@ -518,6 +519,8 @@ export function mount(container, ctx = {}) {
   }
 
   function doRestart() {
+    // Points scored since the last frame have not been through processEvents.
+    persistStats(engine.getState());
     runStartBest = Math.max(persistedHighScore, engine.highScore);
     heldKeys.clear();
     activePointerId = null;
@@ -724,6 +727,7 @@ export function mount(container, ctx = {}) {
     unmount() {
       if (destroyed) return;
       destroyed = true;
+      persistStats(engine.getState());
       coach?.destroy();
 
       if (rafId !== null) {

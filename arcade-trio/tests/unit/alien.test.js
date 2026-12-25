@@ -653,3 +653,32 @@ test("boss volleys cycle through three patterns and the curtain leaves a gap", (
   const widest = Math.max(...angles.slice(1).map((angle, i) => angle - angles[i]));
   assert.ok(widest > 0.55, `gap of ${widest.toFixed(2)} rad is wide enough to fly through`);
 });
+
+test("enemy bullets are removed above the screen as well as below it", () => {
+  const engine = new AlienEngine({ rng: () => 0.5 });
+  engine.enemies = [];
+  const bullet = (y, vy) => ({ x: 240, y, vx: 0, vy, radius: 4 });
+  engine.enemyBullets = [bullet(10, -300)];
+  for (let i = 0; i < 60; i += 1) engine._updateBullets(1 / 60);
+  assert.equal(engine.enemyBullets.length, 0, "an upward shot must not fly forever");
+
+  engine.enemyBullets = [bullet(-40, 300)];
+  engine._updateBullets(1 / 60);
+  assert.equal(engine.enemyBullets.length, 1, "a shot still on its way in must survive");
+});
+
+test("kills made by the Nova neither charge nor announce the next one", () => {
+  const engine = new AlienEngine({ rng: () => 0.5 });
+  engine.spawnWave(7);
+  for (const enemy of engine.enemies) {
+    enemy.y = 100;
+    enemy.hp = 1;
+  }
+  engine.novaCharge = 1;
+  engine.drainEvents();
+  assert.equal(engine.fireNova(), true);
+  const events = engine.drainEvents().map((event) => event.type);
+  assert.ok(events.filter((type) => type === "explosion").length >= 5, "the blast must kill the wave");
+  assert.equal(events.includes("nova_ready"), false);
+  assert.equal(engine.novaCharge, 0);
+});

@@ -288,12 +288,11 @@ export class AlienEngine {
     this._emit({ type: "nova", x, y, bullets });
     for (let i = this.enemies.length - 1; i >= 0; i -= 1) {
       const enemy = this.enemies[i];
-      if (enemy.y > -enemy.height && this._damageEnemy(enemy, NOVA_DAMAGE)) {
+      // Kills made by the blast must not pay for the next one.
+      if (enemy.y > -enemy.height && this._damageEnemy(enemy, NOVA_DAMAGE, { chargesNova: false })) {
         this.enemies.splice(i, 1);
       }
     }
-    // Kills made by the blast must not pay for the next one.
-    this.novaCharge = 0;
     this.highScore = Math.max(this.highScore, this.score);
     return true;
   }
@@ -562,7 +561,7 @@ export class AlienEngine {
     this._emit({ type: "powerup", powerupType: type });
   }
 
-  _damageEnemy(enemy, damage) {
+  _damageEnemy(enemy, damage, { chargesNova = true } = {}) {
     enemy.hp -= damage;
     enemy.hitFlash = 0.1;
 
@@ -578,7 +577,7 @@ export class AlienEngine {
     if (this.chain % CHAIN_STEP === 0) {
       this._emit({ type: "chain", chain: this.chain, multiplier: chainMultiplier(this.chain) });
     }
-    if (this.novaCharge < 1) {
+    if (chargesNova && this.novaCharge < 1) {
       this.novaCharge = Math.min(1, this.novaCharge + NOVA_CHARGE[enemy.type]);
       if (this.novaCharge > 0.999) {
         this.novaCharge = 1;
@@ -920,7 +919,8 @@ export class AlienEngine {
       b.prevY = b.y;
       b.x += b.vx * dt;
       b.y += b.vy * dt;
-      if (b.y > WORLD_HEIGHT + 24 || b.x < -24 || b.x > WORLD_WIDTH + 24) {
+      const gone = b.y > WORLD_HEIGHT + 24 || (b.y < -24 && b.vy <= 0);
+      if (gone || b.x < -24 || b.x > WORLD_WIDTH + 24) {
         this.enemyBullets.splice(i, 1);
       }
     }
