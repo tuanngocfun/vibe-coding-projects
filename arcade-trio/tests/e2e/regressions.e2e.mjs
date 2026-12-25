@@ -101,4 +101,23 @@ export async function runRegressionE2E({ baseUrl, runWithErrorGuards }) {
     assert.equal(await page.evaluate(() => window.__engine.input.right), false, "Held keys must be released on blur");
     await page.keyboard.up("ArrowRight");
   });
+
+  await runWithErrorGuards("Regression: a two-player game switched to vs AI is not recorded", DESKTOP, async (page) => {
+    await page.goto(`${baseUrl}/play/chess`, { waitUntil: "networkidle" });
+    await page.locator('[data-testid="chess-board"]').waitFor({ state: "visible" });
+    await page.click('[data-mode="local"]');
+    // White walks into Fool's Mate, then hands Black's mating move to the AI.
+    for (const [from, to] of [["f2", "f3"], ["e7", "e5"], ["g2", "g4"]]) {
+      await page.click(`[data-square="${from}"]`);
+      await page.click(`[data-square="${to}"]`);
+    }
+    await page.click('[data-mode="ai"]');
+    await page.waitForFunction(() => /checkmate/i.test(document.querySelector('[data-testid="chess-status"]').textContent));
+    const record = await page.evaluate(() => ({
+      shown: ["w", "d", "l"].map((k) => document.querySelector(`[data-role="rec-${k}"]`).textContent),
+      stored: JSON.parse(localStorage.getItem("arcade-trio:stats:v1") || "null")?.chess ?? null
+    }));
+    assert.deepEqual(record.shown, ["0", "0", "0"]);
+    assert.ok(!record.stored || record.stored.losses === 0, "A mixed-mode game must not reach the stored record");
+  });
 }

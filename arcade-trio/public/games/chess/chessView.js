@@ -153,6 +153,9 @@ export function mount(container, ctx = {}) {
   let promoWasOpen = false;
   let promoReturnSq = null;
   let recordedCurrentGame = false;
+  // Once a human has played both sides, the game says nothing about the AI match
+  // record. It stays casual until New Game, whatever mode it finishes in.
+  let casualGame = false;
 
   function playSound(name) {
     try {
@@ -316,7 +319,7 @@ export function mount(container, ctx = {}) {
   }
 
   function recordOutcomeIfNeeded(status) {
-    if (mode !== "ai" || !status.isGameOver || recordedCurrentGame) return;
+    if (mode !== "ai" || casualGame || !status.isGameOver || recordedCurrentGame) return;
     recordedCurrentGame = true;
     let result = "draw";
     if (status.isCheckmate) {
@@ -676,6 +679,7 @@ export function mount(container, ctx = {}) {
     if (!played) return false;
     clearSelection();
     pendingPromotion = null;
+    if (mode === "local") casualGame = true;
     const status = engine.getStatus();
     handleMoveSound(played, status);
     recordOutcomeIfNeeded(status);
@@ -743,6 +747,7 @@ export function mount(container, ctx = {}) {
     promoReturnSq = null;
     clearSelection();
     recordedCurrentGame = false;
+    casualGame = false;
     engine.reset();
     render();
     scheduleAIIfNeeded();
