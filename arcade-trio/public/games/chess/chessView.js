@@ -92,6 +92,8 @@ export function mount(container, ctx = {}) {
   let casualGame = false;
   // Undo or hints were used, so the game cannot earn the unassisted token.
   let assisted = false;
+  // Stays true only while every AI move so far was chosen at Expert.
+  let expertOnly = true;
   let autoFlip = false;
   let hint = null;           // { from, to }
   let hintPending = false;
@@ -249,7 +251,8 @@ export function mount(container, ctx = {}) {
       difficulty,
       humanColor,
       casual: casualGame,
-      assisted
+      assisted,
+      expertOnly
     });
   }
 
@@ -257,17 +260,18 @@ export function mount(container, ctx = {}) {
     const saved = saveSlot.read();
     if (!saved) return;
     for (const move of saved.moves) engine.makeMove(move);
-    ({ mode, difficulty, humanColor, assisted } = saved);
+    ({ mode, difficulty, humanColor, assisted, expertOnly } = saved);
     casualGame = saved.casual;
     flipped = mode === "ai" && humanColor === "b";
   }
 
   function awardTokens(played, status) {
-    if (played.promotion && played.promotion !== "q") tokens?.award("chess-under");
+    const byPlayer = mode === "local" || played.color === humanColor;
+    if (byPlayer && played.promotion && played.promotion !== "q") tokens?.award("chess-under");
     if (mode !== "ai" || casualGame || !status.isCheckmate || status.winner !== humanColor) return;
     tokens?.award("chess-win");
     if (Math.ceil(engine.getHistory().length / 2) <= 25) tokens?.award("chess-quick");
-    if (difficulty === "expert" && !assisted) tokens?.award("chess-expert");
+    if (expertOnly && !assisted) tokens?.award("chess-expert");
   }
 
   /** Everything that follows a move, whoever made it. */
@@ -673,12 +677,17 @@ export function mount(container, ctx = {}) {
 
     aiTimerId = setTimeout(async () => {
       aiTimerId = null;
-      const choice = await brain.think({ moves: engine.getHistory().map(slimMove), difficulty });
+      const level = difficulty;
+      const choice = await brain.think({ moves: engine.getHistory().map(slimMove), difficulty: level });
       if (unmounted || gen !== aiGeneration) return;
       aiThinking = false;
       const played = choice && engine.makeMove(choice.from, choice.to, choice.promotion);
-      if (played) afterMove(played);
-      else render();
+      if (played) {
+        if (level !== "expert") expertOnly = false;
+        afterMove(played);
+      } else {
+        render();
+      }
     }, AI_PAUSE_MS);
   }
 
@@ -686,13 +695,13 @@ export function mount(container, ctx = {}) {
     if (aiThinking || hintPending || !isHumanTurn() || engine.getStatus().isGameOver) return;
     playSound("click");
     hintPending = true;
-    assisted = true;
     const gen = aiGeneration;
     renderControls(engine.getStatus());
     const choice = await brain.think({ moves: engine.getHistory().map(slimMove), difficulty: "hard" });
-    if (unmounted || gen !== aiGeneration || !choice) return;
+    if (unmounted || gen !== aiGeneration) return;
     hintPending = false;
     hint = choice;
+    if (choice) assisted = true;
     persistGame();
     render();
   }
@@ -722,6 +731,8 @@ export function mount(container, ctx = {}) {
   function executeHumanMove(from, to, promotion) {
     const played = engine.makeMove(from, to, promotion);
     if (!played) return false;
+    // A hint still being worked out was for the position before this move.
+    if (hintPending) cancelPendingAI();
     if (mode === "local") casualGame = true;
     coach?.done("chess-move");
     coach?.done("chess-reply");
@@ -801,6 +812,9 @@ export function mount(container, ctx = {}) {
     drag = null;
     if (!ghost) return;
     ghost.remove();
+    // A promotion keeps this board on screen behind the dialog.
+    boardEl.querySelector(".is-lifted")?.classList.remove("is-lifted");
+    boardEl.querySelector(".is-drop")?.classList.remove("is-drop");
     // The browser may still send a click for this gesture; it is already handled.
     suppressClick = true;
     setTimeout(() => { suppressClick = false; }, 0);
@@ -854,6 +868,7 @@ export function mount(container, ctx = {}) {
     recordedCurrentGame = false;
     casualGame = false;
     assisted = false;
+    expertOnly = true;
     hint = null;
     cardDismissed = false;
     flipped = mode === "ai" ? humanColor === "b" : autoFlip ? false : flipped;
@@ -972,6 +987,8 @@ export function mount(container, ctx = {}) {
       difficulty = nextDiff;
       persistGame();
       render();
+      // A move being worked out at the old level is asked for again at the new one.
+      if (aiThinking) scheduleAIIfNeeded();
       return;
     }
 

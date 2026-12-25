@@ -366,3 +366,16 @@ test("PGN export carries tags, move numbers and the result", () => {
   assert.match(pgn, /\[Date "2026\.01\.05"\]/);
   assert.match(pgn, /\n\n1\. f3 e5 2\. g4 Qh4# 0-1\n$/);
 });
+
+test("saved games cannot continue past a drawn position", () => {
+  const shuffle = ["g1f3", "g8f6", "f3g1", "f6g8"];
+  const save = (moves) => ({ schemaVersion: 1, moves: moves.map((uci) => ({ from: uci.slice(0, 2), to: uci.slice(2, 4) })) });
+  assert.ok(normalizeSave(save([...shuffle, ...shuffle.slice(0, 3)])), "still open one ply earlier");
+  assert.equal(normalizeSave(save([...shuffle, ...shuffle, "e2e4"])), null);
+});
+
+test("saved games keep whether Expert played every AI move, and older saves do not claim it", () => {
+  const base = { schemaVersion: 1, moves: [{ from: "e2", to: "e4" }], difficulty: "expert" };
+  assert.equal(normalizeSave({ ...base, expertOnly: true }).expertOnly, true);
+  assert.equal(normalizeSave(base).expertOnly, false);
+});

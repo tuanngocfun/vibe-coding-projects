@@ -10,6 +10,8 @@ export function normalizeSave(raw) {
   const engine = new ChessEngine();
   const moves = [];
   for (const move of raw.moves) {
+    // Moves stay generatable after a draw, so check before each one.
+    if (engine.getStatus().isGameOver) return null;
     const played = engine.makeMove(move?.from, move?.to, move?.promotion);
     if (!played) return null;
     moves.push(slimMove(played));
@@ -22,7 +24,8 @@ export function normalizeSave(raw) {
     difficulty: DIFFICULTIES.includes(raw.difficulty) ? raw.difficulty : "medium",
     humanColor: raw.humanColor === "b" ? "b" : "w",
     casual: raw.casual === true,
-    assisted: raw.assisted === true
+    assisted: raw.assisted === true,
+    expertOnly: raw.expertOnly === true
   };
 }
 
