@@ -148,6 +148,18 @@ function evaluate(engine) {
   return engine._turn === 0 ? score : -score;
 }
 
+/** Expert searches until its time is up; the abort unwinds through `finally` blocks. */
+const EXPERT_TIME_MS = 900;
+const EXPERT_MAX_DEPTH = 7;
+const SEARCH_ABORT = Symbol("search abort");
+let deadline = Infinity;
+let nodes = 0;
+
+function checkClock() {
+  nodes += 1;
+  if ((nodes & 1023) === 0 && Date.now() >= deadline) throw SEARCH_ABORT;
+}
+
 function moveOrderScore(board, m) {
   let s = 0;
   if (m.flags & FLAG_CAPTURE) {
@@ -225,6 +237,7 @@ function quiescence(engine, alpha, beta, qDepth) {
 }
 
 function negamax(engine, depth, alpha, beta, ply, qMax) {
+  checkClock();
   if (engine._halfmove >= 100) {
     // Checkmate delivered on the 100th halfmove takes precedence over the 50-move draw
     if (!engine._hasAnyLegalMove() && engine._inCheck(engine._turn)) {
@@ -289,13 +302,60 @@ function toPublicMove(raw) {
   return out;
 }
 
+/** Value of the position after `m`, for the side that played it. */
+function scoreRootMove(engine, m, depth, alpha, qMax) {
+  const undo = engine._applyRaw(m);
+  try {
+    if (engine._inCheck(engine._turn) && !engine._hasAnyLegalMove()) return MATE_SCORE - 1;
+    if (engine.isInsufficientMaterial() || engine._halfmove >= 100) return 0;
+    const seen = engine._repCounts.get(engine._getPositionKey()) || 0;
+    if (seen >= 2) return 0;
+    const score = -negamax(engine, depth - 1, -INF, -alpha, 1, qMax);
+    return seen === 1 && score > 30 ? score - 20 : score;
+  } finally {
+    engine._undoRaw(undo);
+  }
+}
+
+/** Iterative deepening: each finished depth orders the next one, best move first. */
+function searchExpert(engine, legalMoves, timeMs) {
+  let ordered = legalMoves;
+  let best = legalMoves[0];
+  nodes = 0;
+  deadline = Date.now() + timeMs;
+  try {
+    for (let depth = 2; depth <= EXPERT_MAX_DEPTH; depth += 1) {
+      const scored = [];
+      let alpha = -INF;
+      for (const m of ordered) {
+        const score = scoreRootMove(engine, m, depth, alpha, 4);
+        scored.push({ m, score });
+        if (score > alpha) {
+          alpha = score;
+          // The previous best is searched first, so a partial depth can only improve on it.
+          best = m;
+        }
+      }
+      scored.sort((a, b) => b.score - a.score);
+      ordered = scored.map((entry) => entry.m);
+      if (alpha >= MATE_SCORE - 50) break;
+    }
+  } catch (error) {
+    if (error !== SEARCH_ABORT) throw error;
+  } finally {
+    deadline = Infinity;
+  }
+  return best;
+}
+
 /**
  * Choose the best move for the current side to move without mutating `engine`.
  * @param {import("./chessEngine.js").ChessEngine} engine
- * @param {"easy"|"medium"|"hard"} [difficulty="medium"]
+ * @param {"easy"|"medium"|"hard"|"expert"} [difficulty="medium"]
+ * @param {{ timeMs?: number }} [options] time budget, used by Expert only
  * @returns {{ from: string, to: string, promotion?: string } | null}
  */
-export function chooseBestMove(engine, difficulty = "medium") {
+export function chooseBestMove(engine, difficulty = "medium", { timeMs = EXPERT_TIME_MS } = {}) {
   if (!engine) return null;
   const status = engine.getStatus();
   if (status.isGameOver) return null;
@@ -309,6 +369,7 @@ export function chooseBestMove(engine, difficulty = "medium") {
   const qMax = diff === "hard" ? 2 : 0;
 
   sortMoves(engine._board, legalMoves);
+  if (diff === "expert") return toPublicMove(searchExpert(engine, legalMoves, timeMs));
 
   const scoredMoves = [];
   let bestScore = -INF;
