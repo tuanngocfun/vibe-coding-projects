@@ -102,3 +102,42 @@ test("a jump pressed just before landing still happens", () => {
   run(engine, 0.2);
   assert.ok(engine.y > 0);
 });
+
+test("restart leaves nothing behind from the last run", () => {
+  const used = new TidewallEngine({ rng: () => 0.5 });
+  Object.assign(used, { magnet: 8, shield: true, graceTimer: 1, slideTimer: 0.4, floats: 30, tide: 0.9, turned: 6, lane: 1, x: 2 });
+  run(used, 3);
+  used.restart();
+  // Every field, so a timer added later cannot be forgotten either.
+  assert.deepEqual({ ...used }, { ...new TidewallEngine({ rng: used.rng }) });
+
+  used.items = [{ type: "float", lane: 1, s: 4, height: 0, pickup: true }];
+  used.update(1 / 60);
+  assert.equal(used.floats, 0, "an old whistle must not pull floats in the new run");
+});
+
+test("a buoy saves the whole gap, even between two lanes", () => {
+  const engine = emptyWall([-1, 0, 1].map((lane) => ({ type: "gap", lane, s: 1 })));
+  Object.assign(engine, { s: 0.9, x: 0.875, lane: 1, shield: true });
+  run(engine, 1);
+  assert.deepEqual(engine.drainEvents().map((event) => event.type), ["saved"]);
+  assert.equal(engine.status, "running");
+  assert.equal(engine.shield, false);
+  // The next gap is a new mistake.
+  engine.items = [{ type: "gap", lane: 1, s: engine.s + 5 }];
+  run(engine, 1);
+  assert.equal(engine.cause, "fell");
+});
+
+test("a slide replaces a jump that was still waiting", () => {
+  const engine = emptyWall();
+  engine.jump();
+  run(engine, JUMP_TIME - 0.1);
+  engine.jump();
+  engine.drainEvents();
+  engine.slide();
+  run(engine, 0.2);
+  assert.deepEqual(engine.drainEvents().map((event) => event.type), ["slide"]);
+  assert.equal(engine.y, 0);
+  assert.ok(engine.slideTimer > 0);
+});

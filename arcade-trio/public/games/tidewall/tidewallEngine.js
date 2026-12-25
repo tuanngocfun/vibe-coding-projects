@@ -46,6 +46,7 @@ export class TidewallEngine {
     this.score = 0;
     this.shield = false;
     this.graceTimer = 0;
+    this.magnet = 0;
     this.items = [];
     this.corners = [];
     this.turned = 0;
@@ -155,6 +156,8 @@ export class TidewallEngine {
 
   slide() {
     if (this.status !== "running") return false;
+    // The newest order wins, over a jump still waiting to land as well.
+    this.buffered = null;
     this.jumpTimer = 0;
     this.y = 0;
     this.slideTimer = SLIDE_TIME;
@@ -177,7 +180,7 @@ export class TidewallEngine {
     this.s += this.speed * dt;
     this.graceTimer = Math.max(0, this.graceTimer - dt);
     this.tide = Math.max(0, this.tide - TIDE_EBB * dt);
-    this.magnet = Math.max(0, (this.magnet ?? 0) - dt);
+    this.magnet = Math.max(0, this.magnet - dt);
 
     if (this.jumpTimer > 0) {
       this.jumpTimer = Math.max(0, this.jumpTimer - dt);
@@ -248,6 +251,8 @@ export class TidewallEngine {
     if (this.shield) {
       this.shield = false;
       this.graceTimer = 1.1;
+      // A gap spans every lane, so one save covers all of it.
+      if (item.type === "gap") for (const other of this.items) if (other.type === "gap" && other.s === item.s) other.done = true;
       this.events.push({ type: "saved" });
       return;
     }
