@@ -6,6 +6,8 @@ const KEEP_DECODED = 2;
 const FADE_IN_S = 0.6;
 const FADE_OUT_S = 0.25;
 const INTENSITY_S = 0.9;
+/** On a slow connection the synth plays after this long, until the song arrives. */
+const PATIENCE_MS = 6000;
 
 /** The tense layer is silent below 0.2, full from 0.75, and eases between. */
 export function highLayerGain(intensity) {
@@ -15,8 +17,8 @@ export function highLayerGain(intensity) {
 
 /**
  * Looping songs in two layers that start on the same sample: `base` always
- * plays, `high` fades in as the game gets tense. If a song cannot be loaded or
- * decoded, the synthesised score for that theme plays instead.
+ * plays, `high` fades in as the game gets tense. The synthesised score for the
+ * theme fills in while a song is slow, and for good if it cannot be loaded.
  */
 export function createMusic({ getContext, getBus, getNoise, load }) {
   const synth = createSynthMusic({ getContext, getBus, getNoise });
@@ -28,8 +30,11 @@ export function createMusic({ getContext, getBus, getNoise, load }) {
   function fetchSong(name) {
     if (!decoded.has(name)) {
       const song = SONGS[name];
-      const layers = Promise.all([load(song.base), song.high ? load(song.high) : null]);
-      layers.catch(() => decoded.delete(name));
+      // By identity: this entry may have been replaced by the time it fails.
+      const forget = () => { if (decoded.get(name) === layers) decoded.delete(name); };
+      const high = song.high ? load(song.high).catch(() => { forget(); return null; }) : null;
+      const layers = Promise.all([load(song.base), high]);
+      layers.catch(forget);
       decoded.set(name, layers);
     }
     // Most recently used last.
@@ -88,20 +93,23 @@ export function createMusic({ getContext, getBus, getNoise, load }) {
       // A new object per call, so a slow load never starts over a newer choice.
       const request = { name };
       wanted = request;
-      intensity = 0;
+      const standIn = () => {
+        if (wanted !== request) return;
+        synth.start(name);
+        synth.setIntensity(intensity);
+      };
+      const timer = setTimeout(standIn, PATIENCE_MS);
       let layers = null;
       try {
         layers = await fetchSong(name);
       } catch {
-        // Offline or undecodable: the synth below takes over.
+        // Offline or undecodable: the stand-in takes over.
       }
+      clearTimeout(timer);
       if (wanted !== request) return;
-      if (layers) {
-        begin(name, layers);
-      } else {
-        synth.start(name);
-        synth.setIntensity(intensity);
-      }
+      synth.stop();
+      if (layers) begin(name, layers);
+      else standIn();
     },
     stop() {
       wanted = null;

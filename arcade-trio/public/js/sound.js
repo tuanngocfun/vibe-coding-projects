@@ -75,6 +75,10 @@ const SFX_LEVEL = 2.6;
 const REPEAT_GAP_S = 0.03;
 /** A sound asked for this long before the audio starts is stale. */
 const PENDING_MS = 250;
+/** A request that hangs this long is given up. */
+const LOAD_TIMEOUT_MS = 30_000;
+/** A failed effect is asked for again after 5 s, then 10, 20 and so on. */
+const RETRY_MS = 5000;
 
 let driftCents = 0;
 
@@ -253,7 +257,8 @@ export function createSound({ settings } = {}) {
   let wantedTheme = null;
   let pending = null;
   const listeners = new Set();
-  const banks = new Map();
+  /** url -> { buffer, loading, failures, retryAt } */
+  const effects = new Map();
   const lastPlayed = new Map();
   const lastVariant = new Map();
 
@@ -287,7 +292,12 @@ export function createSound({ settings } = {}) {
     for (const listener of listeners) listener();
   }
 
+  const hidden = () => Boolean(globalThis.document?.hidden);
+  const swallow = () => {};
+
   function onStateChange() {
+    // Autoplay or a late resume can wake the audio behind a tab nobody sees.
+    if (ctx.state === "running" && hidden()) ctx.suspend?.().catch(swallow);
     if (ctx.state === "running" && pending) {
       const { name, at } = pending;
       pending = null;
@@ -307,6 +317,8 @@ export function createSound({ settings } = {}) {
 
   function ensureContext() {
     if (!ctx) {
+      // An audio context may start by itself, so a hidden page does not get one yet.
+      if (hidden()) return null;
       const Ctor = getAudioContextCtor();
       if (!Ctor) return null;
       try {
@@ -320,30 +332,47 @@ export function createSound({ settings } = {}) {
       claimAudioSession();
     }
     // "suspended" before the first gesture, "interrupted" after a phone call on iOS.
-    if (ctx.state !== "running" && ctx.state !== "closed" && !globalThis.document?.hidden) {
-      ctx.resume?.().catch(() => {});
+    if (ctx.state !== "running" && ctx.state !== "closed" && !hidden()) {
+      ctx.resume?.().catch(swallow);
     }
     return ctx;
   }
 
   async function load(url) {
-    const response = await fetch(url);
-    if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
-    return ctx.decodeAudioData(await response.arrayBuffer());
+    const giveUp = new AbortController();
+    const timer = setTimeout(() => giveUp.abort(new Error(`${url}: timed out`)), LOAD_TIMEOUT_MS);
+    try {
+      const response = await fetch(url, { signal: giveUp.signal });
+      if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+      return await ctx.decodeAudioData(await response.arrayBuffer());
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** Each file stands alone: one that fails is retried later without touching the rest. */
+  function loadEffect(url) {
+    let entry = effects.get(url);
+    if (!entry) effects.set(url, (entry = { buffer: null, loading: false, failures: 0, retryAt: 0 }));
+    if (entry.buffer || entry.loading || Date.now() < entry.retryAt) return;
+    entry.loading = true;
+    load(url).then(
+      (buffer) => { entry.buffer = buffer; },
+      () => {
+        entry.retryAt = Date.now() + RETRY_MS * 2 ** entry.failures;
+        entry.failures += 1;
+      }
+    ).finally(() => { entry.loading = false; });
   }
 
   /** Each game has its own set of effects; `ui` is shared and fills the gaps. */
   function loadBank(name) {
-    if (!EFFECTS[name] || banks.has(name)) return;
-    const buffers = new Map();
-    banks.set(name, buffers);
-    for (const [effect, urls] of Object.entries(EFFECTS[name])) {
-      Promise.all(urls.map(load)).then(
-        (variants) => buffers.set(effect, variants),
-        // The synth covers this one now; let the next visit try again.
-        () => banks.delete(name)
-      );
-    }
+    for (const url of Object.values(EFFECTS[name] ?? {}).flat()) loadEffect(url);
+  }
+
+  function readyVariants(bank, name) {
+    const buffers = (EFFECTS[bank]?.[name] ?? []).map((url) => effects.get(url)?.buffer).filter(Boolean);
+    return buffers.length > 0 ? buffers : null;
   }
 
   const music = createMusic({ getContext: () => ctx, getBus: () => musicDuck, getNoise, load });
@@ -356,10 +385,12 @@ export function createSound({ settings } = {}) {
   }
 
   function playNow(name) {
+    // Effects turned all the way down must not dip the music either.
+    if (volume("sfxVolume", 0.8) <= 0) return;
     const now = ctx.currentTime;
     if (now - (lastPlayed.get(name) ?? -1) < REPEAT_GAP_S) return;
     lastPlayed.set(name, now);
-    const variants = banks.get(wantedTheme)?.get(name) ?? banks.get("ui")?.get(name);
+    const variants = readyVariants(wantedTheme, name) ?? readyVariants("ui", name);
     driftCents = DRIFTING.has(name) ? (Math.random() * 2 - 1) * DRIFT_CENTS : 0;
     if (variants) {
       let index = Math.floor(Math.random() * variants.length);
@@ -413,9 +444,15 @@ export function createSound({ settings } = {}) {
 
   // Nothing should play from a tab nobody is looking at.
   globalThis.document?.addEventListener?.("visibilitychange", () => {
-    if (!ctx) return;
-    if (document.hidden) ctx.suspend?.().catch(() => {});
-    else if (!muted) ensureContext();
+    if (hidden()) {
+      ctx?.suspend?.().catch(swallow);
+    } else if (!muted) {
+      // Always resume: after a quick flick the state still reads "running" while
+      // the suspend is on its way.
+      ctx?.resume?.().catch(swallow);
+      ensureContext();
+      syncMusic();
+    }
   });
 
   return {
@@ -450,6 +487,7 @@ export function createSound({ settings } = {}) {
     },
     stopMusic() {
       wantedTheme = null;
+      music.setIntensity(0);
       syncMusic();
     },
     setIntensity(value) {
