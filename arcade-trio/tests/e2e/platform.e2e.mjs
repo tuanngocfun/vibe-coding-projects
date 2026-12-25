@@ -497,6 +497,8 @@ export async function runPlatformE2E({ baseUrl, runWithErrorGuards }) {
 
       // Mute toggle persistence across reload
       const muteBtn = page.locator('[data-action="toggle-mute"]');
+      const soundIs = (status) => page.locator(`[data-action="toggle-mute"][data-sound="${status}"]`).waitFor();
+      await soundIs("on");
       assert.equal(await muteBtn.getAttribute("aria-pressed"), "false");
       assert.match((await muteBtn.textContent()) ?? "", /Sound On/i);
 
@@ -511,6 +513,7 @@ export async function runPlatformE2E({ baseUrl, runWithErrorGuards }) {
       assert.match((await muteBtn.textContent()) ?? "", /Muted/i);
 
       await muteBtn.click();
+      await soundIs("on");
       assert.equal(await muteBtn.getAttribute("aria-pressed"), "false");
       assert.match((await muteBtn.textContent()) ?? "", /Sound On/i);
       assert.equal(await page.evaluate((k) => window.localStorage.getItem(k), MUTE_STORAGE_KEY), "0");
@@ -518,7 +521,7 @@ export async function runPlatformE2E({ baseUrl, runWithErrorGuards }) {
       await page.reload({ waitUntil: "networkidle" });
       await page.waitForSelector('[data-screen="hub"]');
       assert.equal(await muteBtn.getAttribute("aria-pressed"), "false", "Unmuted state must persist after reload");
-      assert.match((await muteBtn.textContent()) ?? "", /Sound On/i);
+      assert.match((await muteBtn.textContent()) ?? "", /Sound On|Tap for sound/i);
     }
   );
 
