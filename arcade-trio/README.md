@@ -6,7 +6,7 @@ The project began as *Arcade Trio*. The folder, Worker name, web address, health
 
 - Zero frontend build step (native ES modules, HTML5 Canvas, and CSS)
 - Hub cabinets that play live demos on the real game engines
-- Synthesized Web Audio effects and original adaptive music, with a persistent mute toggle
+- Eight original songs, one for the menu and one per game, each with a layer that joins as the game gets tense; a designed set of sound effects per game; a persistent mute toggle (see [`audio/README.md`](audio/README.md))
 - Saved settings: music, effects and screen-shake levels, softer flashes, less motion, Tetris symbols, scanlines and control hints
 - 24 tokens to earn across the seven games
 - Automatic high-score and match-record persistence via `localStorage` on the current browser and origin (not accounts, cloud sync, or a shared leaderboard)
@@ -114,10 +114,13 @@ arcade-trio/
 │   │   ├── attract.js, bots.js, demoScripts.js  # Live cabinet demos and what drives them
 │   │   ├── stage.js            # Frame shared by the four newer games: sizing, loop, pause, keys, results
 │   │   ├── levels.js           # Level buttons shared by the puzzle games
-│   │   ├── sound.js, music.js  # Web Audio effects, mute preference and adaptive music
+│   │   ├── sound.js, songs.js  # Effects, mute preference, volume and two-layer looping songs
+│   │   ├── music.js            # Synthesised stand-in score for when a song cannot load
+│   │   ├── audioManifest.js    # Generated list of audio files and loop points
 │   │   ├── settings.js, settingsPanel.js  # Saved preferences and their dialog
 │   │   ├── tokens.js, toast.js, coach.js  # Tokens, notices and control hints
 │   │   └── storage.js, persist.js         # localStorage records and safe read/write
+│   ├── audio/                  # Songs, effects and their licence notices (built from ../audio)
 │   ├── fonts/                  # Bungee and Barlow Semi Condensed (SIL OFL, licences included)
 │   ├── styles/                 # hub.css (theme, hub, settings) and stage.css (newer games)
 │   └── games/
@@ -129,14 +132,15 @@ arcade-trio/
 │       ├── glide-hockey/       # hockeyEngine.js, hockeyView.js, hockeyArt.js, hockey.css
 │       ├── signwright/         # signwrightEngine.js, signwrightLevels.js, signwrightView.js, signwrightArt.js
 │       └── quarter-turn/       # quarterEngine.js, quarterLevels.js, quarterView.js, quarterArt.js
+├── audio/                      # Sources of the music and effects, and the script that renders them
 ├── src/
 │   └── worker.js               # Cloudflare Worker: /api/health, /api/games, 404 API, SPA fallback + headers
 ├── tests/
-│   ├── unit/                   # 110 Node tests: every engine, level and solver, settings, storage, demos and catalogue
+│   ├── unit/                   # 115 Node tests: every engine, level and solver, settings, storage, audio, demos and catalogue
 │   ├── worker.test.js          # 11 Worker route & security-header tests
-│   ├── e2e.mjs                 # Modular Playwright Chromium E2E runner against live wrangler dev (55 scenarios)
+│   ├── e2e.mjs                 # Modular Playwright Chromium E2E runner against live wrangler dev (59 scenarios)
 │   └── e2e/                    # platform.e2e.mjs, tetris.e2e.mjs, alien.e2e.mjs, chess.e2e.mjs,
-│                               # action.e2e.mjs, puzzles.e2e.mjs, regressions.e2e.mjs
+│                               # action.e2e.mjs, puzzles.e2e.mjs, audio.e2e.mjs, regressions.e2e.mjs
 ├── wrangler.jsonc              # Cloudflare Workers config
 └── package.json
 ```
@@ -173,9 +177,9 @@ Open `http://127.0.0.1:8787`.
 
 ```bash
 cd arcade-trio
-npm run test:unit     # 110 unit/mock tests
+npm run test:unit     # 115 unit/mock tests
 npm run test:worker   # 11 Worker route & security-header tests
-npm run test:e2e      # 55 Playwright Chromium E2E scenarios against live wrangler dev
+npm run test:e2e      # 59 Playwright Chromium E2E scenarios against live wrangler dev
 npm test              # Runs unit, worker, and E2E suites sequentially
 ```
 
@@ -185,7 +189,7 @@ Verify Cloudflare Workers bundling without deploying:
 ./node_modules/.bin/wrangler deploy --dry-run
 ```
 
-If using a preinstalled Chromium binary for Playwright E2E, set `CHROMIUM_PATH` (and `LD_LIBRARY_PATH` if needed) before running `npm run test:e2e`. The modular E2E suite (`tests/e2e.mjs` + `tests/e2e/{platform,tetris,alien,chess,action,puzzles,regressions}.e2e.mjs`) starts a live local Wrangler server on an OS-assigned port, waits for readiness from its spawned child process, and covers desktop (`1280×800`), emulated touch mobile portrait (`390×844`) and landscape (`844×390`), accessibility, storage recovery, module retry/XSS safety, animation-loop/interval leak checks, and live `wrangler dev` routes; mobile checks use Chromium touch emulation rather than physical-device certification.
+If using a preinstalled Chromium binary for Playwright E2E, set `CHROMIUM_PATH` (and `LD_LIBRARY_PATH` if needed) before running `npm run test:e2e`. The modular E2E suite (`tests/e2e.mjs` + `tests/e2e/{platform,tetris,alien,chess,action,puzzles,audio,regressions}.e2e.mjs`) starts a live local Wrangler server on an OS-assigned port, waits for readiness from its spawned child process, and covers desktop (`1280×800`), emulated touch mobile portrait (`390×844`) and landscape (`844×390`), accessibility, storage recovery, module retry/XSS safety, animation-loop/interval leak checks, and live `wrangler dev` routes; mobile checks use Chromium touch emulation rather than physical-device certification.
 
 **Earlier verification (24 December 2026).** The counts in this section describe the suites before the UX update. The authoring-agent report for revision `e9eacd89d61a77d8f8587640d2c79212e5757b73` records successful clean verification on gpu-a240 (Chrome for Testing 159.0.8154.6, Wrangler 4.177.0): 41/41 unit tests, 11/11 Worker mocks, dry-run bundling, and 17/17 Chromium E2E scenarios. This is historical reported evidence for that revision, not an independent browser replay of the subsequent review fixes.
 
