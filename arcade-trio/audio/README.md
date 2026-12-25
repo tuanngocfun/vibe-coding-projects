@@ -5,7 +5,7 @@ Everything you hear is made from the sources in this folder. `build.py` renders 
 | File | What |
 |---|---|
 | `songs/*.music.js` | Eight original loops in [Walzer](https://github.com/DominikScholz/walzer) code: the menu and one per game |
-| `effects.py` | Sixty-three effects written as synthesis layers, no recordings |
+| `effects.py` | Sixty effects (counting each game's own version of a sound), written as synthesis layers with no recordings; with their variants, 106 files |
 | `build.py` | Renders, levels, checks for clipping, encodes, and writes the manifest and a listening page |
 
 ## Plan
@@ -28,7 +28,8 @@ Pitched effects are in the key of the song they play over. Sounds heard many tim
 ## How it plays
 
 - `public/js/sound.js` looks for an effect in the game's own bank, then in `ui`, then synthesises it.
-- `public/js/songs.js` starts both layers of a song on the same sample and fades the high one by intensity. If a song cannot load, `public/js/music.js` plays a synthesised stand-in.
+- `public/js/songs.js` loops the song. Six of the eight have a second layer, started on the same sample and faded by intensity; the menu and Signwright have one layer. If a song is slow or cannot load, `public/js/music.js` plays a synthesised stand-in.
+- A file that fails is asked for again after 5, 10, 20 seconds and so on, without reloading the others.
 - Each song file holds the loop plus the first half second again, and loops from 0.2 s, so what an MP3 decoder adds at the ends is never heard.
 - Files sit at -18 LUFS with both layers playing (the two single-layer songs about 4 dB lower) and the levels in `sound.js` bring them up, ahead of a limiter.
 
@@ -39,7 +40,9 @@ git clone https://github.com/DominikScholz/walzer && (cd walzer && git checkout 
 python build.py --walzer ./walzer --sfx-skill PATH_TO_SOUND_EFFECTS_SKILL --ffmpeg ffmpeg --work /tmp/arcade-audio
 ```
 
-Python needs NumPy. `effects.py` uses the `sfxkit` module of the `sound-effects` agent skill, which is not part of this repository.
+`effects.py` uses the `sfxkit` module of the `sound-effects` agent skill. That skill is not part of this repository and has no public release to pin, so **the effects cannot be rebuilt from this repository alone**. The songs can.
+
+The committed files were made with Walzer `45fb9de`, `sound-effects` 0.2.0, Python 3.11.15, NumPy 2.4.6, Node 26.15.1 and the ffmpeg 9.0.2 build from `imageio-ffmpeg`, on x86-64 Linux. A second complete build with those same tools on the same machine matched all 120 files byte for byte. Nobody has checked other versions or machines; expect the same sound there, not the same hashes. To compare, rebuild and run `git status`.
 
 ## Licences
 

@@ -6,7 +6,7 @@ The project began as *Arcade Trio*. The folder, Worker name, web address, health
 
 - Zero frontend build step (native ES modules, HTML5 Canvas, and CSS)
 - Hub cabinets that play live demos on the real game engines
-- Eight original songs, one for the menu and one per game, each with a layer that joins as the game gets tense; a designed set of sound effects per game; a persistent mute toggle (see [`audio/README.md`](audio/README.md))
+- Eight original songs, one for the menu and one per game, six of them with a second layer that joins as the game gets tense; a designed set of sound effects per game; a persistent mute toggle (see [`audio/README.md`](audio/README.md))
 - Saved settings: music, effects and screen-shake levels, softer flashes, less motion, Tetris symbols, scanlines and control hints
 - 24 tokens to earn across the seven games
 - Automatic high-score and match-record persistence via `localStorage` on the current browser and origin (not accounts, cloud sync, or a shared leaderboard)
@@ -114,7 +114,7 @@ arcade-trio/
 │   │   ├── attract.js, bots.js, demoScripts.js  # Live cabinet demos and what drives them
 │   │   ├── stage.js            # Frame shared by the four newer games: sizing, loop, pause, keys, results
 │   │   ├── levels.js           # Level buttons shared by the puzzle games
-│   │   ├── sound.js, songs.js  # Effects, mute preference, volume and two-layer looping songs
+│   │   ├── sound.js, songs.js  # Effects, mute preference, volume and looping songs
 │   │   ├── music.js            # Synthesised stand-in score for when a song cannot load
 │   │   ├── audioManifest.js    # Generated list of audio files and loop points
 │   │   ├── settings.js, settingsPanel.js  # Saved preferences and their dialog
@@ -136,9 +136,9 @@ arcade-trio/
 ├── src/
 │   └── worker.js               # Cloudflare Worker: /api/health, /api/games, 404 API, SPA fallback + headers
 ├── tests/
-│   ├── unit/                   # 115 Node tests: every engine, level and solver, settings, storage, audio, demos and catalogue
+│   ├── unit/                   # 128 Node tests: every engine, level and solver, settings, storage, audio, demos and catalogue
 │   ├── worker.test.js          # 11 Worker route & security-header tests
-│   ├── e2e.mjs                 # Modular Playwright Chromium E2E runner against live wrangler dev (59 scenarios)
+│   ├── e2e.mjs                 # Modular Playwright Chromium E2E runner against live wrangler dev (61 scenarios)
 │   └── e2e/                    # platform.e2e.mjs, tetris.e2e.mjs, alien.e2e.mjs, chess.e2e.mjs,
 │                               # action.e2e.mjs, puzzles.e2e.mjs, audio.e2e.mjs, regressions.e2e.mjs
 ├── wrangler.jsonc              # Cloudflare Workers config
@@ -177,9 +177,9 @@ Open `http://127.0.0.1:8787`.
 
 ```bash
 cd arcade-trio
-npm run test:unit     # 115 unit/mock tests
+npm run test:unit     # 128 unit/mock tests
 npm run test:worker   # 11 Worker route & security-header tests
-npm run test:e2e      # 59 Playwright Chromium E2E scenarios against live wrangler dev
+npm run test:e2e      # 61 Playwright Chromium E2E scenarios against live wrangler dev
 npm test              # Runs unit, worker, and E2E suites sequentially
 ```
 
