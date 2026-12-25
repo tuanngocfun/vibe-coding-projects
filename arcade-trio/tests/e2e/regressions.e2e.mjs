@@ -194,4 +194,66 @@ export async function runRegressionE2E({ baseUrl, runWithErrorGuards }) {
     }, { x: box.x + 20, y: box.y + box.height - 30 });
     assert.equal(landed, before, "Touching down must not make the ship jump to the thumb");
   });
+
+  await runWithErrorGuards("Chess: drag, hint, arrow keys and autosave", DESKTOP, async (page) => {
+    await page.goto(`${baseUrl}/play/chess`, { waitUntil: "networkidle" });
+    const square = (name) => page.locator(`[data-square="${name}"]`);
+    const plies = () => page.locator("[data-ply]").allTextContents();
+    await square("e2").waitFor({ state: "visible" });
+    await page.click('[data-mode="local"]');
+
+    const drag = async (from, to) => {
+      const start = await square(from).boundingBox();
+      const end = await square(to).boundingBox();
+      await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2, { steps: 6 });
+      await page.mouse.up();
+    };
+    await drag("e2", "e4");
+    assert.deepEqual(await plies(), ["e4"], "Dragging a piece must play the move");
+    await drag("e7", "e2");
+    assert.deepEqual(await plies(), ["e4"], "An illegal drop must change nothing");
+    assert.equal(await page.locator(".is-dragging").count(), 0, "The dragged copy must be cleaned up");
+    await page.click('[data-square="e5"]');
+    assert.deepEqual(await plies(), ["e4", "e5"], "After an illegal drop the piece stays selected");
+
+    await page.click('[data-action="hint"]');
+    await page.locator(".is-hint").first().waitFor({ state: "visible" });
+    assert.equal(await page.locator(".is-hint").count(), 2);
+
+    assert.equal(await page.locator('[data-square][tabindex="0"]').count(), 1, "The board is a single tab stop");
+    await square("g1").focus();
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ArrowLeft");
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.square), "f2");
+
+    await page.reload({ waitUntil: "networkidle" });
+    await square("e4").waitFor({ state: "visible" });
+    assert.deepEqual(await plies(), ["e4", "e5"], "An unfinished game must survive a reload");
+    assert.equal(await page.locator('[data-mode="local"]').getAttribute("aria-pressed"), "true");
+  });
+
+  await runWithErrorGuards("Chess: Expert thinks off the main thread", DESKTOP, async (page) => {
+    await page.goto(`${baseUrl}/play/chess`, { waitUntil: "networkidle" });
+    await page.click('[data-difficulty="expert"]');
+    const workerStarted = page.waitForEvent("worker");
+    await page.click('[data-square="d2"]');
+    await page.evaluate(() => {
+      window.__longestGap = 0;
+      let last = performance.now();
+      (function tick() {
+        const now = performance.now();
+        window.__longestGap = Math.max(window.__longestGap, now - last);
+        last = now;
+        requestAnimationFrame(tick);
+      })();
+    });
+    await page.click('[data-square="d4"]');
+    await workerStarted;
+    await page.waitForFunction(() => document.querySelectorAll("[data-ply]").length === 2, null, { timeout: 8000 });
+    const gap = await page.evaluate(() => window.__longestGap);
+    assert.ok(gap < 400, `The page must stay responsive while Expert thinks, longest frame gap ${Math.round(gap)}ms`);
+    console.log(`  [Chess] longest frame gap during an Expert move: ${Math.round(gap)}ms`);
+  });
 }
