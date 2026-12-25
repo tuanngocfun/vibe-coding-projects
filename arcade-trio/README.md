@@ -58,7 +58,7 @@ Casual 8×8 chess with both local AI and two-player pass-and-play modes. Threefo
 
 ### Hub Shortcuts
 
-From `/` (the hub), press `1` for Tetris, `2` for Alien Shooter, or `3` for Chess. Use the top bar inside any game to switch titles, toggle sound, open settings, or return to the hub. Opening settings pauses the current game.
+From `/` (the hub), press `1` for Tetris, `2` for Alien Shooter, or `3` for Chess. Use the top bar inside any game to switch titles, toggle sound, open settings, or return to the hub. Opening settings pauses Tetris and Alien Shooter; Chess has no clock, so it carries on.
 
 ## Architecture
 
@@ -85,9 +85,9 @@ arcade-trio/
 ├── src/
 │   └── worker.js               # Cloudflare Worker: /api/health, /api/games, 404 API, SPA fallback + headers
 ├── tests/
-│   ├── unit/                   # 66 Node tests (15 Tetris, 21 Alien, 16 Chess, 5 Settings, 4 Storage, 3 demos, 2 E2E readiness)
+│   ├── unit/                   # 72 Node tests (17 Tetris, 23 Alien, 18 Chess, 5 Settings, 4 Storage, 3 demos, 2 E2E readiness)
 │   ├── worker.test.js          # 11 Worker route & security-header tests
-│   ├── e2e.mjs                 # Modular Playwright Chromium E2E runner against live wrangler dev (29 scenarios)
+│   ├── e2e.mjs                 # Modular Playwright Chromium E2E runner against live wrangler dev (39 scenarios)
 │   └── e2e/                    # platform.e2e.mjs, tetris.e2e.mjs, alien.e2e.mjs, chess.e2e.mjs, regressions.e2e.mjs
 ├── wrangler.jsonc              # Cloudflare Workers config
 └── package.json
@@ -125,9 +125,9 @@ Open `http://127.0.0.1:8787`.
 
 ```bash
 cd arcade-trio
-npm run test:unit     # 66 unit/mock tests
+npm run test:unit     # 72 unit/mock tests
 npm run test:worker   # 11 Worker route & security-header tests
-npm run test:e2e      # 29 Playwright Chromium E2E scenarios against live wrangler dev
+npm run test:e2e      # 39 Playwright Chromium E2E scenarios against live wrangler dev
 npm test              # Runs unit, worker, and E2E suites sequentially
 ```
 
