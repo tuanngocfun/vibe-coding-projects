@@ -237,7 +237,7 @@
   }
 
   .stage-panel {
-    width: 176px;
+    width: 204px;
     gap: 10px;
   }
 
@@ -317,19 +317,14 @@
 }
 
 @media (max-width: 760px) {
-  .level-grid {
-    grid-template-columns: repeat(10, 1fr);
-    gap: 4px;
-  }
-
   .puzzle-head p {
     min-height: 0;
   }
 }
 
 @media (max-height: 480px) and (min-width: 761px) {
-  .level-btn {
-    min-height: 34px;
+  .level-grid {
+    grid-template-columns: repeat(4, 1fr);
   }
 
   .puzzle-head p {

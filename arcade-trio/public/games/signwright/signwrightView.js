@@ -219,6 +219,11 @@ export function mount(container, ctx = {}) {
   open(picker.level);
   stage.start(frame);
   return {
+    /** No clock to stop, but a queued step must not carry on behind Settings. */
+    pause() {
+      queued = null;
+      swipe = null;
+    },
     unmount() {
       coach?.destroy();
       stage.destroy();

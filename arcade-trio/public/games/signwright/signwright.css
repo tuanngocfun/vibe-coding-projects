@@ -19,8 +19,7 @@
   text-align: right;
 }
 
-@media (max-width: 760px) {
-  .stage-legend.verb-key {
-    display: block;
-  }
+/* Unlike the key list, this helps on every screen, phones held sideways included. */
+.stage-legend.verb-key {
+  display: block;
 }

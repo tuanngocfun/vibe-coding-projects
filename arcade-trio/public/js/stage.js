@@ -62,7 +62,7 @@ export function createStage(container, {
     const panelBox = $(".stage-panel");
     const frameTop = container.getBoundingClientRect().top + scrollY;
     const room = container.clientWidth - 2 * parseFloat(getComputedStyle(container).paddingLeft || 0);
-    const maxW = narrow ? room : room - (short ? 190 : 250);
+    const maxW = narrow ? room : room - (short ? 218 : 250);
     const maxH = innerHeight - frameTop - (narrow ? Math.min(panelBox.offsetHeight, 210) + 30 : 30);
     const scale = Math.max(0.2, Math.min(maxW / w, Math.max(narrow ? 300 : 250, maxH) / h));
     canvas.style.width = `${Math.floor(w * scale)}px`;
@@ -99,6 +99,8 @@ export function createStage(container, {
   });
 
   listen(window, "keydown", (event) => {
+    // Settings is a modal dialog; its keys are not the game's.
+    if (document.querySelector("dialog[open]")) return;
     if (hasSystemModifier(event) || event.target?.closest?.("input, textarea, select")) return;
     if ((event.code === "Space" || event.code === "Enter") && event.target?.closest?.("button, a, summary")) return;
     const name = { KeyP: pausable ? "pause" : undefined, KeyR: "restart", ...keys }[event.code];

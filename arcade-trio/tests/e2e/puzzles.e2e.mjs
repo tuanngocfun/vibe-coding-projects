@@ -118,6 +118,58 @@ export async function runPuzzlesE2E({ baseUrl, runWithErrorGuards }) {
     assert.ok((await stats(page)).quarterTurn["last-quarter"] > 0);
   });
 
+  await runWithErrorGuards("Puzzles stand still behind Settings", DESKTOP, async (page) => {
+    await page.goto(`${baseUrl}/play/quarter-turn`, { waitUntil: "networkidle" });
+    // Start a long walk, then open Settings part of the way.
+    const box = await page.locator(".stage-canvas").boundingBox();
+    const spot = await page.evaluate(async () => {
+      const { QuarterEngine } = await import("/games/quarter-turn/quarterEngine.js");
+      const { topPoint, viewSize } = await import("/games/quarter-turn/quarterArt.js");
+      const { LEVELS } = await import("/games/quarter-turn/quarterLevels.js");
+      const engine = new QuarterEngine(LEVELS[0]);
+      const [name, path] = [...engine.reach()].at(-1);
+      const [x, y] = topPoint(engine, name, 0);
+      const { w, h } = viewSize(engine.size);
+      return { fx: x / w, fy: y / h, steps: path.length };
+    });
+    await page.mouse.click(box.x + box.width * spot.fx, box.y + box.height * spot.fy);
+    await page.locator('[data-action="open-settings"]').click();
+    await page.waitForTimeout(spot.steps * 260 + 200);
+    for (const key of ["e", "ArrowLeft", "ArrowRight"]) await page.keyboard.press(key);
+    await page.keyboard.press("Escape");
+    await page.locator("dialog.settings-dialog").waitFor({ state: "hidden" });
+    assert.equal(await text(page, "quarter-turns"), "0", "keys typed in Settings must not turn the building");
+    let walked = 0;
+    while (await page.locator('.stage-panel [data-action="undo"]').isEnabled()) {
+      await page.locator('.stage-panel [data-action="undo"]').click();
+      walked += 1;
+    }
+    assert.ok(walked < spot.steps, `the walk must stop, but took ${walked} of ${spot.steps} steps`);
+
+    await page.locator('[data-switch="signwright"]').click();
+    await page.locator('[data-testid="signwright-canvas"]').waitFor();
+    await page.locator('[data-action="open-settings"]').click();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Escape");
+    assert.equal(await text(page, "signwright-moves"), "0");
+  });
+
+  for (const [width, height] of [[320, 640], [390, 844], [844, 390]]) {
+    await runWithErrorGuards(`Puzzle buttons fit a finger at ${width}x${height}`, { ...PHONE, viewport: { width, height } }, async (page) => {
+      for (const id of ["signwright", "quarter-turn"]) {
+        await page.goto(`${baseUrl}/play/${id}`, { waitUntil: "networkidle" });
+        const small = await page.evaluate(() => [...document.querySelectorAll(".stage-panel button")]
+          .filter((button) => button.offsetParent && (button.offsetWidth < 44 || button.offsetHeight < 44))
+          .map((button) => `${button.textContent.trim()} ${button.offsetWidth}x${button.offsetHeight}`));
+        assert.deepEqual(small, [], id);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), id);
+      }
+      await page.goto(`${baseUrl}/play/signwright`, { waitUntil: "networkidle" });
+      await page.locator(".verb-key summary").tap();
+      assert.equal(await page.locator(".verb-key dd").first().isVisible(), true, "the verb list opens on every screen");
+    });
+  }
+
   await runWithErrorGuards("Switching through every game leaves one animation loop", DESKTOP, async (page) => {
     await page.addInitScript(() => {
       const real = window.requestAnimationFrame.bind(window);
