@@ -33,6 +33,13 @@ const GAMES = Object.freeze([
     route: "/play/glide-hockey",
     genre: "Sports",
     summary: "Air hockey to seven against three AI levels or a friend, where long rallies make the next goal count double."
+  },
+  {
+    id: "signwright",
+    title: "Signwright",
+    route: "/play/signwright",
+    genre: "Puzzle",
+    summary: "Push neon signs around to rewrite the rules of the room across ten levels."
   }
 ]);
 

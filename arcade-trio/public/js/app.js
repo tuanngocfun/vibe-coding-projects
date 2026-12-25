@@ -62,6 +62,17 @@ const GAME_CATALOG = [
     description: "First to seven, against the AI or a friend.",
     demoLabel: "Glide Hockey playing itself on the cabinet screen",
     ctaLabel: "Play Glide Hockey"
+  },
+  {
+    id: "signwright",
+    key: "6",
+    title: "Signwright",
+    route: "/play/signwright",
+    modulePath: "/games/signwright/signwrightView.js",
+    music: "signwright",
+    description: "The signs are the rules. Push them around.",
+    demoLabel: "Signwright playing itself on the cabinet screen",
+    ctaLabel: "Play Signwright"
   }
 ];
 
