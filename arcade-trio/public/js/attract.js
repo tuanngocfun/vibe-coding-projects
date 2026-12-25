@@ -8,12 +8,13 @@ import { TidewallEngine, runWall } from "../games/tidewall/tidewallEngine.js";
 import { createCamera, createCourse, drawSea, drawSky, drawTide, drawWall } from "../games/tidewall/tidewallArt.js";
 import { HockeyEngine, TABLE } from "../games/glide-hockey/hockeyEngine.js";
 import { RAIL, drawMallet, drawPuck, drawTable } from "../games/glide-hockey/hockeyArt.js";
-import { SignwrightEngine, VERBS, solve as solveSigns } from "../games/signwright/signwrightEngine.js";
+import { SignwrightEngine, VERBS } from "../games/signwright/signwrightEngine.js";
 import { LEVELS as SIGN_LEVELS } from "../games/signwright/signwrightLevels.js";
 import { CELL, drawFloor, drawPiece, layer } from "../games/signwright/signwrightArt.js";
-import { QuarterEngine, solve as solveQuarter } from "../games/quarter-turn/quarterEngine.js";
+import { QuarterEngine } from "../games/quarter-turn/quarterEngine.js";
 import { LEVELS as QUARTER_LEVELS } from "../games/quarter-turn/quarterLevels.js";
 import { createScene, viewSize } from "../games/quarter-turn/quarterArt.js";
+import { QUARTER_SCRIPTS, SIGN_SCRIPTS } from "./demoScripts.js";
 import { planTetris, steerMallet, steerShip, stepTetris } from "./bots.js";
 
 const W = 320;
@@ -299,15 +300,16 @@ function hockeyDemo() {
   return { update, draw };
 }
 
-/** Puzzle demos replay a solver's answer, then move on to the next level. */
-function replay(levels, solution, begin) {
+/** Puzzle demos replay a recorded answer, then move on to the next level. */
+function replay(allLevels, scripts, begin) {
+  const levels = allLevels.filter((level) => level.id in scripts);
   let index = -1;
   let path = [];
   return {
     next() {
       if (path.length === 0) {
         index = (index + 1) % levels.length;
-        path = [...solution(levels[index])];
+        path = scripts[levels[index].id].split(" ");
         begin(levels[index]);
         return null;
       }
@@ -318,7 +320,7 @@ function replay(levels, solution, begin) {
 
 function signwrightDemo() {
   const engine = new SignwrightEngine(SIGN_LEVELS[1]);
-  const script = replay(SIGN_LEVELS.slice(1, 5), (level) => solveSigns(level), (level) => {
+  const script = replay(SIGN_LEVELS, SIGN_SCRIPTS, (level) => {
     engine.load(level);
     from = new Map();
   });
@@ -370,7 +372,7 @@ function signwrightDemo() {
 function quarterDemo() {
   const engine = new QuarterEngine(QUARTER_LEVELS[1]);
   const scene = createScene(engine);
-  const script = replay(QUARTER_LEVELS.slice(1, 5), (level) => solveQuarter(level), (level) => {
+  const script = replay(QUARTER_LEVELS, QUARTER_SCRIPTS, (level) => {
     engine.load(level);
     scene.sync();
   });

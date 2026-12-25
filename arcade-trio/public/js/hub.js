@@ -1,3 +1,5 @@
+import { LEVELS as BUILDINGS } from "../games/quarter-turn/quarterLevels.js";
+import { LEVELS as SIGN_LEVELS } from "../games/signwright/signwrightLevels.js";
 import { TOKENS } from "./tokens.js";
 
 const DECKS = {
@@ -10,10 +12,9 @@ const DECKS = {
   "quarter-turn": '<i class="btn-dot"></i><i class="trackball"></i><i class="btn-dot"></i>'
 };
 
-/** Kept as numbers so the hub does not load the puzzle data just to count it. */
-export const LEVEL_COUNTS = Object.freeze({
-  signwright: { record: "signwright", total: 10, noun: "levels" },
-  "quarter-turn": { record: "quarterTurn", total: 8, noun: "buildings" }
+const LEVEL_SETS = Object.freeze({
+  signwright: { record: "signwright", levels: SIGN_LEVELS, noun: "levels" },
+  "quarter-turn": { record: "quarterTurn", levels: BUILDINGS, noun: "buildings" }
 });
 
 export function formatStatsBadge(id, stats) {
@@ -29,9 +30,11 @@ export function formatStatsBadge(id, stats) {
     return `Best <strong>${stats.tidewall.bestDistance.toLocaleString()} m</strong> · ${stats.tidewall.bestFloats} floats`;
   }
   if (id === "glide-hockey") return `<strong>${stats.hockey.wins}W</strong> / ${stats.hockey.losses}L vs AI`;
-  if (id in LEVEL_COUNTS) {
-    const { record, total, noun } = LEVEL_COUNTS[id];
-    return `<strong>${Object.keys(stats[record]).length}</strong> of ${total} ${noun} solved`;
+  if (id in LEVEL_SETS) {
+    // Saved data may still name levels that no longer exist; count only current ones.
+    const { record, levels, noun } = LEVEL_SETS[id];
+    const solved = levels.filter((level) => level.id in stats[record]).length;
+    return `<strong>${solved}</strong> of ${levels.length} ${noun} solved`;
   }
   const { wins, draws, losses } = stats.chess;
   return `<strong>${wins}W</strong> / ${draws}D / ${losses}L vs AI`;

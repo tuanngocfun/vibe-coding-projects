@@ -1,19 +1,34 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { LEVEL_COUNTS } from "../../public/js/hub.js";
+import { QUARTER_SCRIPTS, SIGN_SCRIPTS } from "../../public/js/demoScripts.js";
+import { formatStatsBadge } from "../../public/js/hub.js";
 import { THEMES } from "../../public/js/music.js";
 import { TOKENS } from "../../public/js/tokens.js";
 import { LEVELS as SIGNS } from "../../public/games/signwright/signwrightLevels.js";
+import { SignwrightEngine } from "../../public/games/signwright/signwrightEngine.js";
+import { QuarterEngine } from "../../public/games/quarter-turn/quarterEngine.js";
 import { LEVELS as BUILDINGS } from "../../public/games/quarter-turn/quarterLevels.js";
 
 const PUBLIC = new URL("../../public/", import.meta.url);
 const app = readFileSync(new URL("js/app.js", PUBLIC), "utf8");
 const games = [...new Set([...app.matchAll(/^    id: "([^"]+)"/gm)].map((match) => match[1]))];
 
-test("level counts shown on the hub match the real levels", () => {
-  assert.equal(LEVEL_COUNTS.signwright.total, SIGNS.length);
-  assert.equal(LEVEL_COUNTS["quarter-turn"].total, BUILDINGS.length);
+test("the hub counts only levels that still exist", () => {
+  const retired = Object.fromEntries(Array.from({ length: 14 }, (_, i) => [`retired-${i}`, 5]));
+  const stats = { signwright: { ...retired, [SIGNS[0].id]: 5 }, quarterTurn: { ...retired } };
+  assert.match(formatStatsBadge("signwright", stats), new RegExp(`>1</strong> of ${SIGNS.length} `));
+  assert.match(formatStatsBadge("quarter-turn", stats), new RegExp(`>0</strong> of ${BUILDINGS.length} `));
+});
+
+test("recorded cabinet demos still win their levels", () => {
+  for (const [levels, scripts, Engine, act] of [[SIGNS, SIGN_SCRIPTS, SignwrightEngine, "move"], [BUILDINGS, QUARTER_SCRIPTS, QuarterEngine, "act"]]) {
+    for (const [id, script] of Object.entries(scripts)) {
+      const engine = new Engine(levels.find((level) => level.id === id));
+      for (const action of script.split(" ")) assert.equal(engine[act](action).moved, true, id);
+      assert.equal(engine.won, true, id);
+    }
+  }
 });
 
 test("every awarded token exists, and every token can be awarded", () => {
