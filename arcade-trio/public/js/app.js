@@ -51,6 +51,17 @@ const GAME_CATALOG = [
     description: "Run the sea wall before the tide takes it.",
     demoLabel: "Tidewall playing itself on the cabinet screen",
     ctaLabel: "Play Tidewall"
+  },
+  {
+    id: "glide-hockey",
+    key: "5",
+    title: "Glide Hockey",
+    route: "/play/glide-hockey",
+    modulePath: "/games/glide-hockey/hockeyView.js",
+    music: "hockey",
+    description: "First to seven, against the AI or a friend.",
+    demoLabel: "Glide Hockey playing itself on the cabinet screen",
+    ctaLabel: "Play Glide Hockey"
   }
 ];
 

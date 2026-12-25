@@ -26,6 +26,13 @@ const GAMES = Object.freeze([
     route: "/play/tidewall",
     genre: "Runner",
     summary: "Run the sea wall ahead of the tide: change lanes, take the corners, jump, slide, and gather glass floats."
+  },
+  {
+    id: "glide-hockey",
+    title: "Glide Hockey",
+    route: "/play/glide-hockey",
+    genre: "Sports",
+    summary: "Air hockey to seven against three AI levels or a friend, where long rallies make the next goal count double."
   }
 ]);
 
