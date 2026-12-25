@@ -349,6 +349,8 @@ export async function runPlatformE2E({ baseUrl, runWithErrorGuards }) {
 
       await page.goto(baseUrl, { waitUntil: "networkidle" });
       await page.waitForSelector('[data-screen="hub"]');
+      // The live cabinet screens share exactly one animation loop.
+      await page.waitForFunction(() => window.__e2eGetLiveHandles().rafCount === 1);
 
       const sequence = [
         "tetris",
@@ -375,6 +377,11 @@ export async function runPlatformE2E({ baseUrl, runWithErrorGuards }) {
         await page.locator(`[data-switch="${nextId}"]`).click();
       }
 
+      // With reduced motion the hub draws still screens and runs no loop at all,
+      // so any callback left alive here must have leaked from a game.
+      await page.locator('[data-action="open-settings"]').click();
+      await page.locator('[data-setting="reduceMotion"]').check();
+      await page.locator('[data-settings-action="done"]').click();
       await page.locator('[data-action="back-hub"]').click();
       await page.waitForSelector('[data-screen="hub"]');
       await sleep(350);

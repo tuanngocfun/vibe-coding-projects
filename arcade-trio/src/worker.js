@@ -4,21 +4,21 @@ const GAMES = Object.freeze([
     title: "Tetris",
     route: "/play/tetris",
     genre: "Puzzle",
-    summary: "Stack falling tetrominoes, clear lines, and chase combo multipliers as gravity accelerates."
+    summary: "Stack for score in Marathon, or race to 40 lines in Sprint."
   },
   {
     id: "alien-shooter",
     title: "Alien Shooter",
     route: "/play/alien-shooter",
     genre: "Action",
-    summary: "Pilot a neon interceptor through escalating alien waves, power-ups, and boss formations."
+    summary: "Chain kills through escalating alien waves, charge the Nova, dodge diving hunters, and bring down the Mothership."
   },
   {
     id: "chess",
     title: "Chess",
     route: "/play/chess",
     genre: "Strategy",
-    summary: "Classic 8×8 chess with full ruleset, castling, en passant, promotion, and local AI or 2-player modes."
+    summary: "Classic 8×8 chess with full ruleset, castling, en passant, promotion, four AI levels, and a local 2-player mode."
   }
 ]);
 

@@ -256,4 +256,43 @@ export async function runRegressionE2E({ baseUrl, runWithErrorGuards }) {
     assert.ok(gap < 400, `The page must stay responsive while Expert thinks, longest frame gap ${Math.round(gap)}ms`);
     console.log(`  [Chess] longest frame gap during an Expert move: ${Math.round(gap)}ms`);
   });
+
+  await runWithErrorGuards("Platform: settings pause the game, stay out of its controls and persist", DESKTOP, async (page) => {
+    await page.goto(`${baseUrl}/play/tetris`, { waitUntil: "networkidle" });
+    await page.locator('[data-testid="tetris-canvas"]').waitFor({ state: "visible" });
+    await spyTetris(page, ["tick", "hardDrop", "restart"]);
+    await page.waitForFunction(() => Boolean(window.__engine));
+    await page.click('[data-action="open-settings"]');
+    assert.equal(await page.evaluate(() => window.__engine.paused), true, "Opening settings must pause");
+    await page.locator('[data-setting="blockSymbols"]').check();
+    await page.locator('[data-setting="musicVolume"]').focus();
+    await page.keyboard.press("KeyR");
+    await page.keyboard.press("Space");
+    await page.keyboard.press("Home");
+    assert.deepEqual(
+      await page.evaluate(() => [window.__calls.restart, window.__calls.hardDrop]),
+      [0, 0],
+      "Keys typed in the dialog must not reach the game"
+    );
+    await page.keyboard.press("Escape");
+    await page.locator("dialog.settings-dialog").waitFor({ state: "hidden" });
+    await page.reload({ waitUntil: "networkidle" });
+    await page.click('[data-action="open-settings"]');
+    assert.equal(await page.locator('[data-setting="blockSymbols"]').isChecked(), true);
+    assert.equal(await page.locator('[data-output="musicVolume"]').textContent(), "Off");
+  });
+
+  await runWithErrorGuards("Platform: earned tokens show on the hub and cabinet screens are alive", DESKTOP, async (page) => {
+    await page.addInitScript(() => {
+      localStorage.setItem("arcade-trio:tokens:v1", JSON.stringify({ schemaVersion: 1, earned: { "chess-win": 1 } }));
+    });
+    await page.goto(baseUrl, { waitUntil: "networkidle" });
+    assert.equal(await page.locator(".token.is-earned").count(), 1);
+    assert.equal(await page.locator(".token").count(), 12);
+    const snapshot = () => page.evaluate(() => [...document.querySelectorAll("[data-attract]")].map((canvas) => canvas.toDataURL()));
+    const before = await snapshot();
+    await page.waitForTimeout(1600);
+    const after = await snapshot();
+    after.forEach((image, i) => assert.notEqual(image, before[i], `cabinet screen ${i + 1} must be animating`));
+  });
 }
