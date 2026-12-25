@@ -40,6 +40,17 @@ const GAME_CATALOG = [
     description: "Four AI levels, or two players at one board.",
     demoLabel: "Morphy's 1858 Opera Game replaying on the cabinet screen",
     ctaLabel: "Play Chess"
+  },
+  {
+    id: "tidewall",
+    key: "4",
+    title: "Tidewall",
+    route: "/play/tidewall",
+    modulePath: "/games/tidewall/tidewallView.js",
+    music: "tidewall",
+    description: "Run the sea wall before the tide takes it.",
+    demoLabel: "Tidewall playing itself on the cabinet screen",
+    ctaLabel: "Play Tidewall"
   }
 ];
 

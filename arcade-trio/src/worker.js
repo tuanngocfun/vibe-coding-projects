@@ -19,6 +19,13 @@ const GAMES = Object.freeze([
     route: "/play/chess",
     genre: "Strategy",
     summary: "Classic 8×8 chess with full ruleset, castling, en passant, promotion, four AI levels, and a local 2-player mode."
+  },
+  {
+    id: "tidewall",
+    title: "Tidewall",
+    route: "/play/tidewall",
+    genre: "Runner",
+    summary: "Run the sea wall ahead of the tide: change lanes, take the corners, jump, slide, and gather glass floats."
   }
 ]);
 
