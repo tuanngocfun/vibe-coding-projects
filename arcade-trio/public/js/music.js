@@ -1,7 +1,6 @@
 /**
- * Original looping scores, one per game, played by a small Web Audio step
- * sequencer. Each voice joins at its own intensity, so the music thickens as
- * the game gets tense instead of switching tracks.
+ * The stand-in score: a small Web Audio step sequencer that plays when a song
+ * file cannot be loaded (see songs.js). Each voice joins at its own intensity.
  */
 // A rest in the note grids below.
 const _ = null;
@@ -11,6 +10,14 @@ function midiToHz(note) {
 }
 
 export const THEMES = Object.freeze({
+  // C minor, late and unhurried.
+  hub: {
+    bpm: 84,
+    voices: [
+      { from: 0, type: "triangle", gain: 0.13, hold: 3, notes: [36, _, _, _, _, _, 43, _, 36, _, _, _, _, _, _, _, 41, _, _, _, _, _, 48, _, 41, _, _, _, 43, _, _, _] },
+      { from: 0, type: "sine", gain: 0.07, hold: 3, notes: [_, _, 67, _, _, _, 75, _, _, _, 74, _, 70, _, _, _, _, _, 72, _, _, _, 68, _, _, _, 71, _, 67, _, _, _] }
+    ]
+  },
   // A minor, ticking and patient; the counter-line arrives as the stack rises.
   tetris: {
     bpm: 104,
@@ -83,8 +90,10 @@ export const THEMES = Object.freeze({
 
 const LOOKAHEAD_S = 0.28;
 const TICK_MS = 90;
+/** The voices above were mixed far too quietly; this brings them up to the songs. */
+const LEVEL = 4;
 
-export function createMusic({ getContext, getBus, getNoise }) {
+export function createSynthMusic({ getContext, getBus, getNoise }) {
   let theme = null;
   let step = 0;
   let nextStepAt = 0;
@@ -95,7 +104,7 @@ export function createMusic({ getContext, getBus, getNoise }) {
     const length = voice.hold * stepSeconds;
     const amp = ctx.createGain();
     amp.gain.setValueAtTime(0.0001, at);
-    amp.gain.linearRampToValueAtTime(voice.gain, at + 0.012);
+    amp.gain.linearRampToValueAtTime(voice.gain * LEVEL, at + 0.012);
     amp.gain.exponentialRampToValueAtTime(0.0001, at + Math.max(0.05, length));
 
     let source;

@@ -74,6 +74,7 @@ export function createSettingsPanel({ settings, sound, onOpen }) {
   dialog.addEventListener("click", (event) => {
     if (event.target === dialog) dialog.close();
   });
+  dialog.addEventListener("close", () => sound.play("close"));
   dialog.querySelector('[data-settings-action="reset"]').addEventListener("click", () => {
     settings.reset();
     sync();

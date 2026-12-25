@@ -163,13 +163,17 @@ function createApp() {
   let stopAttract = null;
   const moduleRetryVersions = new Map();
 
-  function renderMuteButtonContent() {
-    const muted = sound.isMuted();
-    return `${muted ? ICON_SOUND_OFF : ICON_SOUND_ON}<span class="mute-label">${muted ? "Muted" : "Sound On"}</span>`;
-  }
+  const MUTE_BUTTON = {
+    on: { icon: ICON_SOUND_ON, text: "Sound On", label: "Mute sound" },
+    muted: { icon: ICON_SOUND_OFF, text: "Muted", label: "Unmute sound" },
+    // The browser holds audio back until a gesture, so say so instead of "on".
+    locked: { icon: ICON_SOUND_OFF, text: "Tap for sound", label: "Start sound" }
+  };
 
   function renderMuteButton() {
-    return `<button type="button" class="bar-btn mute-btn" data-action="toggle-mute" aria-pressed="${sound.isMuted()}" aria-label="${sound.isMuted() ? "Unmute sound" : "Mute sound"}">${renderMuteButtonContent()}</button>`;
+    const status = sound.status();
+    const { icon, text, label } = MUTE_BUTTON[status];
+    return `<button type="button" class="bar-btn mute-btn" data-action="toggle-mute" data-sound="${status}" aria-pressed="${status === "muted"}" aria-label="${label}">${icon}<span class="mute-label">${text}</span></button>`;
   }
 
   function renderSettingsButton() {
@@ -178,14 +182,16 @@ function createApp() {
 
   function bindBarButtons() {
     root.querySelector('[data-action="toggle-mute"]')?.addEventListener("click", (event) => {
-      const nextMuted = sound.toggleMute();
-      syncMuteButtons();
-      if (!nextMuted) sound.play("click");
+      // This press may have woken the audio already; it must not also mute it.
+      if (soundPress?.status === "locked") sound.unlock();
+      else sound.toggleMute();
+      soundPress = null;
+      if (!sound.isMuted()) sound.play("click");
       // Otherwise Space would toggle mute instead of reaching the game.
       releasePointerFocus(event);
     });
     root.querySelector('[data-action="open-settings"]')?.addEventListener("click", (event) => {
-      sound.play("click");
+      sound.play("open");
       settingsPanel.open(event);
     });
   }
@@ -205,13 +211,17 @@ function createApp() {
   }
 
   function syncMuteButtons() {
-    const muted = sound.isMuted();
+    const status = sound.status();
+    const { icon, text, label } = MUTE_BUTTON[status];
     root.querySelectorAll('[data-action="toggle-mute"]').forEach((btn) => {
-      btn.setAttribute("aria-pressed", String(muted));
-      btn.setAttribute("aria-label", muted ? "Unmute sound" : "Mute sound");
-      btn.innerHTML = renderMuteButtonContent();
+      if (btn.dataset.sound === status) return;
+      btn.dataset.sound = status;
+      btn.setAttribute("aria-pressed", String(status === "muted"));
+      btn.setAttribute("aria-label", label);
+      btn.innerHTML = `${icon}<span class="mute-label">${text}</span>`;
     });
   }
+  sound.onStatusChange(syncMuteButtons);
 
   function updateHubStatsBadges() {
     const stats = storage.getStats();
@@ -255,12 +265,19 @@ function createApp() {
     root.querySelectorAll("[data-launch]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const gameId = btn.getAttribute("data-launch");
-        sound.play("click");
+        sound.play("launch");
         openGame(gameId, { pushState: true });
+      });
+      btn.addEventListener("pointerenter", (event) => {
+        if (event.pointerType === "mouse") sound.play("hover");
+      });
+      btn.addEventListener("focus", () => {
+        if (btn.matches(":focus-visible")) sound.play("hover");
       });
     });
 
     bindBarButtons();
+    sound.startMusic("hub");
   }
 
   function renderGameShell(game) {
@@ -424,13 +441,39 @@ function createApp() {
     if (!game) return;
 
     event.preventDefault();
-    sound.play("click");
+    sound.play("launch");
     openGame(game.id, { pushState: true });
   });
 
-  // Deep links start without a gesture; the first one switches the audio on.
-  for (const type of ["pointerdown", "keydown"]) {
-    window.addEventListener(type, () => sound.unlock(), { capture: true, passive: true });
+  /**
+   * What the sound button said when this press of it began. Assistive technology
+   * can click without a press, so a click the press does not explain (`detail` is
+   * 0 unless a pointer made it) is read at the click itself.
+   */
+  let soundPress = null;
+  function trackSoundPress({ type, target, key, repeat, detail }) {
+    const press = (by) => { soundPress = { by, status: sound.status() }; };
+    const onButton = target instanceof Element && target.closest('[data-action="toggle-mute"]');
+    if (!onButton || type === "pointercancel") {
+      soundPress = null;
+    } else if (type === "pointerdown") {
+      press("pointer");
+    } else if (type === "keydown") {
+      if (key !== "Enter" && key !== " ") soundPress = null;
+      else if (!repeat) press("key");
+    } else if (type === "click") {
+      const by = detail === 0 ? "key" : "pointer";
+      if (soundPress?.by !== by) press(by);
+    }
+  }
+
+  // Browsers start audio only from a gesture: a press for a mouse or key, the
+  // release for a finger. Whichever comes first switches the sound on.
+  for (const type of ["pointerdown", "keydown", "pointerup", "pointercancel", "touchend", "keyup", "click"]) {
+    window.addEventListener(type, (event) => {
+      trackSoundPress(event);
+      if (type !== "pointercancel") sound.unlock();
+    }, { capture: true, passive: true });
   }
 
   window.addEventListener("popstate", () => {
@@ -441,6 +484,9 @@ function createApp() {
       goToHub({ pushState: false });
     }
   });
+
+  // Fetches the first sounds now, and plays at once where the browser allows it.
+  sound.unlock();
 
   const initialGameId = getGameIdFromPath(window.location.pathname);
   if (initialGameId) {

@@ -169,6 +169,10 @@ input:focus-visible {
   color: var(--ink-soft);
 }
 
+.mute-btn[data-sound="locked"] {
+  border-color: var(--edge-strong);
+}
+
 /* ==================== HUB ==================== */
 .hub-screen {
   width: 100%;
@@ -897,6 +901,11 @@ kbd.key {
   .bar-btn .settings-label,
   .bar-btn .mute-label {
     display: none;
+  }
+
+  /* Silence with no explanation reads as a fault, so this one keeps its words. */
+  .hub-header .mute-btn[data-sound="locked"] .mute-label {
+    display: inline;
   }
 }
 
