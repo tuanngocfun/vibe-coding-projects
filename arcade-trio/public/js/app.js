@@ -182,10 +182,10 @@ function createApp() {
 
   function bindBarButtons() {
     root.querySelector('[data-action="toggle-mute"]')?.addEventListener("click", (event) => {
-      // Pressing the button already woke the audio; that press must not also mute it.
-      if (statusAtPress === "locked") sound.unlock();
+      // This press may have woken the audio already; it must not also mute it.
+      if (soundPress?.status === "locked") sound.unlock();
       else sound.toggleMute();
-      statusAtPress = null;
+      soundPress = null;
       if (!sound.isMuted()) sound.play("click");
       // Otherwise Space would toggle mute instead of reaching the game.
       releasePointerFocus(event);
@@ -445,13 +445,34 @@ function createApp() {
     openGame(game.id, { pushState: true });
   });
 
+  /**
+   * What the sound button said when this press of it began. Assistive technology
+   * can click without a press, so a click the press does not explain (`detail` is
+   * 0 unless a pointer made it) is read at the click itself.
+   */
+  let soundPress = null;
+  function trackSoundPress({ type, target, key, repeat, detail }) {
+    const press = (by) => { soundPress = { by, status: sound.status() }; };
+    const onButton = target instanceof Element && target.closest('[data-action="toggle-mute"]');
+    if (!onButton || type === "pointercancel") {
+      soundPress = null;
+    } else if (type === "pointerdown") {
+      press("pointer");
+    } else if (type === "keydown") {
+      if (key !== "Enter" && key !== " ") soundPress = null;
+      else if (!repeat) press("key");
+    } else if (type === "click") {
+      const by = detail === 0 ? "key" : "pointer";
+      if (soundPress?.by !== by) press(by);
+    }
+  }
+
   // Browsers start audio only from a gesture: a press for a mouse or key, the
   // release for a finger. Whichever comes first switches the sound on.
-  let statusAtPress = null;
-  for (const type of ["pointerdown", "keydown", "pointerup", "touchend", "click"]) {
+  for (const type of ["pointerdown", "keydown", "pointerup", "pointercancel", "touchend", "keyup", "click"]) {
     window.addEventListener(type, (event) => {
-      if ((type === "pointerdown" || type === "keydown") && !event.repeat) statusAtPress = sound.status();
-      sound.unlock();
+      trackSoundPress(event);
+      if (type !== "pointercancel") sound.unlock();
     }, { capture: true, passive: true });
   }
 
