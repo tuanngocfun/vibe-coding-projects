@@ -6,7 +6,7 @@
   "engines": {
     "node": ">=22.19.0"
   },
-  "description": "Three classic browser games — Tetris, Alien Shooter, and Chess — served from a unified Cloudflare Workers arcade hub.",
+  "description": "Seven browser games — Tetris, Alien Shooter, Chess, Tidewall, Glide Hockey, Signwright and Quarter Turn — served from a unified Cloudflare Workers arcade hub.",
   "scripts": {
     "dev": "wrangler dev --port 8787 --ip 127.0.0.1",
     "deploy": "wrangler deploy",

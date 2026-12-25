@@ -66,12 +66,12 @@ Casual 8×8 chess with both local AI and two-player pass-and-play modes. Threefo
 
 An endless runner. A lighthouse keeper runs along a sea wall with the tide close behind.
 
-- **Features**: three lanes, real corners, crates and gaps to jump, nets to slide under, winches to go round, glass floats to gather, a life buoy that forgives one mistake and a whistle that pushes the tide back. A stumble lets the water gain on you. The course always leaves a way through; a test runner checks this over many random courses.
+- **Features**: three lanes, real corners, crates and gaps to jump, nets to slide under, winches to go round, glass floats to gather, a life buoy that forgives one mistake and a whistle that draws in floats from every lane for eight seconds. A stumble lets the water gain on you. The course always leaves a way through; a test runner checks this over many random courses.
 - **Controls**: `←` / `→` change lane or turn at a corner · `↑` / `Space` jump · `↓` slide · `P` pause · `R` restart. On touch, swipe in the same directions.
 
 ### 5. Glide Hockey (`/play/glide-hockey`)
 
-Air hockey, first to seven. Eight hits in a row make the puck hot, and a goal with a hot puck counts double.
+Air hockey, first to seven. Eight hits in a row make the puck hot, and a goal with a hot puck counts double. Holding the puck still for three seconds gives it to the other side.
 
 - **Modes**: three AI levels, or two players on one screen. The table lies sideways on wide screens and upright on phones.
 - **Controls**: mouse, or drag on your half. Keyboard: `W` `A` `S` `D` for player one, arrow keys for player two (either set works alone) · `P` pause · `R` restart.
@@ -89,9 +89,13 @@ A rule-pushing puzzle in a neon sign workshop. A thing followed by a verb is a r
 A lamplighter crosses impossible buildings. If two paths look joined, they are joined, so turn the building until they do. Light every lamp, then reach the door. Pale stone marks where you can walk now.
 
 - **Levels**: eight buildings, some with a brass block to ride. Tests prove that each can be finished, that none can be finished without an illusion, and that the turn target shown is the true minimum.
-- **Controls**: click or tap pale stone, or use the arrow keys · `Q` / `E`, the buttons or a sideways swipe turn the building · `Space` ride the brass block · `Z` undo · `R` restart.
+- **Controls**: click or tap pale stone, or use the arrow keys (on touch screens, the four arrow buttons, which also reach tiles hidden behind a wall) · `Q` / `E`, the buttons or a sideways swipe turn the building · `Space` ride the brass block · `Z` undo · `R` restart.
 
 Tidewall, Glide Hockey, Signwright and Quarter Turn are original games in familiar genres, with their own rules text, levels, characters, art and music.
+
+### Accessibility limits
+
+All seven games can be played from the keyboard. Chess, Signwright and Quarter Turn have no clock, and the buttons in the two puzzle games are at least 44 px on touch screens. The playfields of the four newer games are drawn on a canvas: Signwright announces its rules and Quarter Turn shows its lamp and turn counts as text, but where things stand on the board is not available to screen readers.
 
 ### Hub Shortcuts
 
@@ -107,7 +111,7 @@ arcade-trio/
 │   ├── js/
 │   │   ├── app.js              # Router, game loader, shared top bar
 │   │   ├── hub.js              # Cabinets, records and token tray
-│   │   ├── attract.js, bots.js # Live cabinet demos and the players that drive them
+│   │   ├── attract.js, bots.js, demoScripts.js  # Live cabinet demos and what drives them
 │   │   ├── stage.js            # Frame shared by the four newer games: sizing, loop, pause, keys, results
 │   │   ├── levels.js           # Level buttons shared by the puzzle games
 │   │   ├── sound.js, music.js  # Web Audio effects, mute preference and adaptive music
@@ -128,9 +132,9 @@ arcade-trio/
 ├── src/
 │   └── worker.js               # Cloudflare Worker: /api/health, /api/games, 404 API, SPA fallback + headers
 ├── tests/
-│   ├── unit/                   # 102 Node tests: every engine, level and solver, settings, storage, demos and catalogue
+│   ├── unit/                   # 110 Node tests: every engine, level and solver, settings, storage, demos and catalogue
 │   ├── worker.test.js          # 11 Worker route & security-header tests
-│   ├── e2e.mjs                 # Modular Playwright Chromium E2E runner against live wrangler dev (49 scenarios)
+│   ├── e2e.mjs                 # Modular Playwright Chromium E2E runner against live wrangler dev (55 scenarios)
 │   └── e2e/                    # platform.e2e.mjs, tetris.e2e.mjs, alien.e2e.mjs, chess.e2e.mjs,
 │                               # action.e2e.mjs, puzzles.e2e.mjs, regressions.e2e.mjs
 ├── wrangler.jsonc              # Cloudflare Workers config
@@ -169,9 +173,9 @@ Open `http://127.0.0.1:8787`.
 
 ```bash
 cd arcade-trio
-npm run test:unit     # 102 unit/mock tests
+npm run test:unit     # 110 unit/mock tests
 npm run test:worker   # 11 Worker route & security-header tests
-npm run test:e2e      # 49 Playwright Chromium E2E scenarios against live wrangler dev
+npm run test:e2e      # 55 Playwright Chromium E2E scenarios against live wrangler dev
 npm test              # Runs unit, worker, and E2E suites sequentially
 ```
 
