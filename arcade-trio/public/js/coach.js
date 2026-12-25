@@ -14,7 +14,7 @@ export function createCoach(host, { settings, steps }) {
   function next() {
     if (!settings || !settings.get("hints")) return null;
     const coached = settings.get("coached");
-    return steps.find((step) => !coached[step.id]) ?? null;
+    return steps.find((step) => !coached[step.id] && (step.when?.() ?? true)) ?? null;
   }
 
   function render() {
@@ -29,6 +29,8 @@ export function createCoach(host, { settings, steps }) {
   const unsubscribe = settings?.subscribe?.(render);
 
   return {
+    /** Re-check steps whose `when` condition may have changed. */
+    refresh: render,
     done(id) {
       if (shown?.id === id) settings.markCoached(id);
     },

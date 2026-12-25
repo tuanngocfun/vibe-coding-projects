@@ -64,6 +64,7 @@ export async function runRegressionE2E({ baseUrl, runWithErrorGuards }) {
     await page.goto(`${baseUrl}/play/alien-shooter`, { waitUntil: "networkidle" });
     await page.locator('[data-testid="alien-canvas"]').waitFor({ state: "visible" });
     await spyAlien(page, ["restart", "update"]);
+    await page.waitForFunction(() => Boolean(window.__engine));
 
     const shortcut = await page.evaluate(() => {
       const results = {};
@@ -156,5 +157,41 @@ export async function runRegressionE2E({ baseUrl, runWithErrorGuards }) {
     assert.equal(stats.bestLines, 0);
     assert.ok(stats.bestSprintMs >= 61_000 && stats.bestSprintMs < 63_000, `sprint time ${stats.bestSprintMs}`);
     assert.match(await page.evaluate(() => localStorage.getItem("arcade-trio:tokens:v1")), /tetris-sprint/);
+  });
+
+  await runWithErrorGuards("Alien Shooter: Nova charges, fires from the keyboard and clears bullets", DESKTOP, async (page) => {
+    await page.goto(`${baseUrl}/play/alien-shooter`, { waitUntil: "networkidle" });
+    await page.locator('[data-testid="alien-canvas"]').waitFor({ state: "visible" });
+    await spyAlien(page, ["update"]);
+    await page.waitForFunction(() => Boolean(window.__engine));
+    const nova = page.locator('[data-testid="alien-nova-btn"]');
+    assert.equal(await nova.isDisabled(), true, "Nova starts empty");
+    await page.evaluate(() => {
+      window.__engine.novaCharge = 1;
+      window.__engine._fireEnemyBullet({ x: 60, y: 60, height: 20, type: "striker" });
+    });
+    await page.waitForFunction(() => !document.querySelector('[data-testid="alien-nova-btn"]').disabled);
+    await page.keyboard.press("KeyE");
+    const after = await page.evaluate(() => ({ charge: window.__engine.novaCharge, bullets: window.__engine.enemyBullets.length }));
+    assert.deepEqual(after, { charge: 0, bullets: 0 });
+  });
+
+  await runWithErrorGuards("Alien Shooter: touch steers relative to the thumb", {
+    viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true
+  }, async (page) => {
+    await page.goto(`${baseUrl}/play/alien-shooter`, { waitUntil: "networkidle" });
+    const box = await page.locator('[data-testid="alien-canvas"]').boundingBox();
+    await spyAlien(page, ["update"]);
+    await page.waitForFunction(() => Boolean(window.__engine));
+    const [before, landed] = await page.evaluate(async ({ x, y }) => {
+      const canvas = document.querySelector('[data-testid="alien-canvas"]');
+      const start = window.__engine.player.x;
+      canvas.dispatchEvent(new PointerEvent("pointerdown", {
+        bubbles: true, cancelable: true, pointerId: 5, pointerType: "touch", isPrimary: true, button: 0, clientX: x, clientY: y
+      }));
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      return [start, window.__engine.player.x];
+    }, { x: box.x + 20, y: box.y + box.height - 30 });
+    assert.equal(landed, before, "Touching down must not make the ship jump to the thumb");
   });
 }
