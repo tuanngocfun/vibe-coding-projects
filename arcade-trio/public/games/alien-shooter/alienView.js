@@ -5,7 +5,7 @@ import {
   POWERUP_DURATIONS,
   WAVE_BANNER_DURATION
 } from "./alienEngine.js";
-import { releasePointerFocus } from "../../js/input.js";
+import { hasSystemModifier, releasePointerFocus } from "../../js/input.js";
 
 function createStarfield() {
   let seed = 0x5f3759df;
@@ -444,7 +444,7 @@ export function mount(container, ctx = {}) {
   }
 
   function handleKeyDown(event) {
-    if (isEditableTarget(event.target)) return;
+    if (hasSystemModifier(event) || isEditableTarget(event.target)) return;
 
     const code = event.code;
     if (
@@ -494,10 +494,20 @@ export function mount(container, ctx = {}) {
     }
   }
 
-  function handleWindowBlur() {
+  // Losing the window means losing keyup events and the player's attention:
+  // drop held input and hold the run until they choose to resume.
+  function pauseForFocusLoss() {
     heldKeys.clear();
     activePointerId = null;
     engine.clearInput();
+    if (engine.status === "playing") {
+      engine.setPaused(true);
+      syncHud(engine.getState());
+    }
+  }
+
+  function handleVisibilityChange() {
+    if (document.hidden) pauseForFocusLoss();
   }
 
   function pointerToWorld(event) {
@@ -1134,7 +1144,8 @@ export function mount(container, ctx = {}) {
   // Event bindings
   window.addEventListener("keydown", handleKeyDown);
   window.addEventListener("keyup", handleKeyUp);
-  window.addEventListener("blur", handleWindowBlur);
+  window.addEventListener("blur", pauseForFocusLoss);
+  document.addEventListener("visibilitychange", handleVisibilityChange);
   window.addEventListener("resize", resizeCanvas);
 
   canvas.addEventListener("pointerdown", handlePointerDown);
@@ -1174,7 +1185,8 @@ export function mount(container, ctx = {}) {
 
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("keyup", handleKeyUp);
-      window.removeEventListener("blur", handleWindowBlur);
+      window.removeEventListener("blur", pauseForFocusLoss);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("resize", resizeCanvas);
 
       canvas.removeEventListener("pointerdown", handlePointerDown);

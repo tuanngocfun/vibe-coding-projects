@@ -59,4 +59,46 @@ export async function runRegressionE2E({ baseUrl, runWithErrorGuards }) {
     await pressSpace(page, 3);
     assert.equal(await page.evaluate(() => window.__calls.restart), 1, "Space after clicking Restart must fire, not restart");
   });
+
+  await runWithErrorGuards("Regression: Alien Shooter respects browser shortcuts and pauses on focus loss", DESKTOP, async (page) => {
+    await page.goto(`${baseUrl}/play/alien-shooter`, { waitUntil: "networkidle" });
+    await page.locator('[data-testid="alien-canvas"]').waitFor({ state: "visible" });
+    await spyAlien(page, ["restart", "update"]);
+
+    const shortcut = await page.evaluate(() => {
+      const results = {};
+      for (const modifier of ["ctrlKey", "metaKey", "altKey"]) {
+        const event = new KeyboardEvent("keydown", {
+          code: "KeyR", key: "r", [modifier]: true, bubbles: true, cancelable: true
+        });
+        document.body.dispatchEvent(event);
+        results[modifier] = event.defaultPrevented;
+      }
+      return { results, restarts: window.__calls.restart };
+    });
+    assert.deepEqual(
+      shortcut,
+      { results: { ctrlKey: false, metaKey: false, altKey: false }, restarts: 0 },
+      "Ctrl/Cmd/Alt+R must reach the browser and must not restart the run"
+    );
+
+    const overlay = page.locator('[data-testid="alien-paused-overlay"]');
+    await page.evaluate(() => {
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await overlay.waitFor({ state: "visible" });
+    assert.equal(await page.evaluate(() => window.__engine.status), "paused", "A hidden tab must pause the run");
+
+    await page.evaluate(() => {
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
+    });
+    await page.locator('[data-action="resume"]').click();
+    await overlay.waitFor({ state: "hidden" });
+    await page.keyboard.down("ArrowRight");
+    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    await overlay.waitFor({ state: "visible" });
+    assert.equal(await page.evaluate(() => window.__engine.input.right), false, "Held keys must be released on blur");
+    await page.keyboard.up("ArrowRight");
+  });
 }
