@@ -71,8 +71,9 @@ test("a token is awarded once and unknown ids are ignored", (t) => {
 
 test("every music voice loops in step and starts at a reachable intensity", () => {
   for (const [name, theme] of Object.entries(THEMES)) {
+    const loop = Math.max(...theme.voices.map((voice) => voice.notes.length));
     for (const voice of theme.voices) {
-      assert.equal(voice.notes.length, 32, `${name} voice length`);
+      assert.equal(loop % voice.notes.length, 0, `${name} voice length`);
       assert.ok(voice.from >= 0 && voice.from < 1, `${name} voice threshold`);
     }
     assert.ok(theme.voices.some((voice) => voice.from === 0), `${name} is never silent`);

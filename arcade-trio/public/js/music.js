@@ -39,6 +39,45 @@ export const THEMES = Object.freeze({
       { from: 0, type: "sine", gain: 0.075, hold: 4, notes: [_, _, 65, _, 69, _, _, _, _, _, 67, _, 71, _, _, _, _, _, 64, _, 72, _, _, _, _, _, 69, _, 65, _, _, _] },
       { from: 0.5, type: "sine", gain: 0.05, hold: 3, notes: [_, _, _, _, _, _, 77, _, _, _, _, _, _, 74, _, _, _, _, _, _, _, 76, _, _, _, _, _, _, _, _, 73, _] }
     ]
+  },
+  // D minor in a rolling six, like oars; the high line arrives with the water.
+  tidewall: {
+    bpm: 124,
+    voices: [
+      { from: 0, type: "triangle", gain: 0.15, hold: 1.7, notes: [38, _, _, 45, _, 45, 38, _, _, 45, _, 43, 34, _, _, 41, _, 41, 36, _, _, 43, _, 40] },
+      { from: 0, type: "square", gain: 0.024, hold: 1.2, notes: [62, _, 65, 69, _, _, 67, _, 65, 64, _, _, 65, _, 62, 58, _, _, 60, _, 64, 67, _, _] },
+      { from: 0.25, type: "noise", gain: 0.035, hold: 0.4, notes: [_, _, _, 1, _, _, _, _, _, 1, _, 1] },
+      { from: 0.55, type: "square", gain: 0.018, hold: 0.7, notes: [74, _, 77, 81, _, 77, 79, _, 77, 76, _, 74, 77, _, 74, 70, _, 74, 72, _, 76, 79, _, 76] }
+    ]
+  },
+  // F minor strut with gaps in the bass; the stabs come in as the rally builds.
+  hockey: {
+    bpm: 112,
+    voices: [
+      { from: 0, type: "sawtooth", gain: 0.075, hold: 0.9, cutoff: 520, notes: [41, _, _, 41, _, _, 53, _, 44, _, _, 46, _, 46, _, _, 41, _, _, 41, _, _, 51, _, 39, _, 39, _, _, 40, _, _] },
+      { from: 0, type: "noise", gain: 0.032, hold: 0.25, notes: [_, _, 1, _, 1, _, 1, _, _, _, 1, _, 1, _, 1, 1] },
+      { from: 0.35, type: "square", gain: 0.022, hold: 0.45, notes: [_, _, _, _, 68, _, _, 68, _, _, _, _, 72, _, _, _, _, _, _, _, 68, _, _, 65, _, _, 63, _, _, _, 64, _] },
+      { from: 0.65, type: "square", gain: 0.02, hold: 0.6, notes: [77, _, 80, _, _, 77, _, 75, _, _, 72, _, 75, _, _, _, 77, _, 80, _, _, 84, _, 82, _, 80, _, _, 75, _, 76, _] }
+    ]
+  },
+  // G Lydian, plucked and curious, with the odd wrong-sounding note left in.
+  signwright: {
+    bpm: 88,
+    voices: [
+      { from: 0, type: "triangle", gain: 0.13, hold: 2.2, notes: [43, _, _, _, 50, _, _, _, 45, _, _, _, 52, _, _, _, 43, _, _, _, 50, _, _, _, 42, _, _, _, 49, _, _, _] },
+      { from: 0, type: "sine", gain: 0.06, hold: 1.3, notes: [_, _, 71, _, _, 73, _, 74, _, _, _, _, 76, _, _, _, _, _, 78, _, _, 74, _, 73, _, _, 69, _, _, _, _, _] },
+      { from: 0.5, type: "square", gain: 0.012, hold: 0.5, notes: [83, _, _, 86, _, _, 85, _, _, _, 81, _, _, _, _, _] }
+    ]
+  },
+  // E minor pentatonic music box. Each lamp lit brings in another voice.
+  quarter: {
+    bpm: 62,
+    voices: [
+      { from: 0, type: "sine", gain: 0.1, hold: 7, notes: [40, _, _, _, _, _, _, _, 47, _, _, _, _, _, _, _, 36, _, _, _, _, _, _, _, 43, _, _, _, _, _, _, _] },
+      { from: 0, type: "sine", gain: 0.055, hold: 3, notes: [76, _, _, 79, _, _, 83, _, _, _, 81, _, _, _, _, _, 74, _, _, 76, _, _, 79, _, _, _, 71, _, _, _, _, _] },
+      { from: 0.3, type: "triangle", gain: 0.05, hold: 2.4, notes: [_, _, 64, _, 67, _, _, _, _, _, _, _, 71, _, 69, _] },
+      { from: 0.9, type: "sine", gain: 0.03, hold: 2, notes: [88, _, 91, _, _, _, 95, _, _, _, _, _, 93, _, 91, _, 86, _, _, _, 88, _, _, _, 91, _, _, _, _, _, _, _] }
+    ]
   }
 });
 
