@@ -73,6 +73,17 @@ const GAME_CATALOG = [
     description: "The signs are the rules. Push them around.",
     demoLabel: "Signwright playing itself on the cabinet screen",
     ctaLabel: "Play Signwright"
+  },
+  {
+    id: "quarter-turn",
+    key: "7",
+    title: "Quarter Turn",
+    route: "/play/quarter-turn",
+    modulePath: "/games/quarter-turn/quarterView.js",
+    music: "quarter",
+    description: "Turn the building until the paths join up.",
+    demoLabel: "Quarter Turn playing itself on the cabinet screen",
+    ctaLabel: "Play Quarter Turn"
   }
 ];
 

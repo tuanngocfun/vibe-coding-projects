@@ -40,6 +40,13 @@ const GAMES = Object.freeze([
     route: "/play/signwright",
     genre: "Puzzle",
     summary: "Push neon signs around to rewrite the rules of the room across ten levels."
+  },
+  {
+    id: "quarter-turn",
+    title: "Quarter Turn",
+    route: "/play/quarter-turn",
+    genre: "Puzzle",
+    summary: "Turn impossible buildings until their paths join up, and light every lamp on the way to the door."
   }
 ]);
 
