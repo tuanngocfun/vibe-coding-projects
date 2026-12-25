@@ -120,4 +120,41 @@ export async function runRegressionE2E({ baseUrl, runWithErrorGuards }) {
     assert.deepEqual(record.shown, ["0", "0", "0"]);
     assert.ok(!record.stored || record.stored.losses === 0, "A mixed-mode game must not reach the stored record");
   });
+
+  await runWithErrorGuards("Tetris: held keys slide at a fixed rate and stop on focus loss", DESKTOP, async (page) => {
+    await page.goto(`${baseUrl}/play/tetris`, { waitUntil: "networkidle" });
+    await page.locator('[data-testid="tetris-canvas"]').waitFor({ state: "visible" });
+    await spyTetris(page, ["tick"]);
+    await page.waitForFunction(() => Boolean(window.__engine));
+    await page.keyboard.down("ArrowLeft");
+    await page.waitForTimeout(420);
+    const reachedWall = await page.evaluate(() => Math.min(...window.__engine.getState().current.cells.map((cell) => cell.x)));
+    assert.equal(reachedWall, 0, "Holding Left must slide the piece to the wall without key repeat events");
+    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    assert.equal(await page.evaluate(() => window.__engine.paused), true, "Losing focus must pause");
+    await page.keyboard.up("ArrowLeft");
+  });
+
+  await runWithErrorGuards("Tetris: Sprint finishes at 40 lines, saves the time and leaves Marathon records alone", DESKTOP, async (page) => {
+    await page.goto(`${baseUrl}/play/tetris`, { waitUntil: "networkidle" });
+    await page.click('[data-mode="sprint"]');
+    await spyTetris(page, ["tick"]);
+    await page.waitForFunction(() => window.__engine?.mode === "sprint");
+    await page.evaluate(() => {
+      const engine = window.__engine;
+      engine.lines = 39;
+      engine.elapsedMs = 61_000;
+      for (let c = 0; c < 9; c += 1) engine.board[19][c] = "J";
+      engine.current = { type: "I", x: 7, y: 2, rotation: 1 };
+    });
+    await page.keyboard.press("Space");
+    const overlay = page.locator('[data-role="gameover-overlay"]');
+    await overlay.waitFor({ state: "visible" });
+    assert.match(await overlay.innerText(), /40 lines/i);
+    const stats = await page.evaluate(() => JSON.parse(localStorage.getItem("arcade-trio:stats:v1")).tetris);
+    assert.equal(stats.highScore, 0);
+    assert.equal(stats.bestLines, 0);
+    assert.ok(stats.bestSprintMs >= 61_000 && stats.bestSprintMs < 63_000, `sprint time ${stats.bestSprintMs}`);
+    assert.match(await page.evaluate(() => localStorage.getItem("arcade-trio:tokens:v1")), /tetris-sprint/);
+  });
 }
