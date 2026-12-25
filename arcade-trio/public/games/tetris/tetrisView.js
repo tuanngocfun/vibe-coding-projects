@@ -3,15 +3,47 @@ import {
   BOARD_WIDTH,
   BOARD_HEIGHT,
   PIECES,
-  PIECE_COLORS
+  SPRINT_GOAL_LINES
 } from "./tetrisEngine.js";
+import { TILE, drawBlock, drawGhostBlock, drawMiniPiece, drawWell } from "./tetrisArt.js";
+import { hasSystemModifier, releasePointerFocus } from "../../js/input.js";
+import { createCoach } from "../../js/coach.js";
+import { formatSprint } from "../../js/hub.js";
 
 const PREVIEW_COUNT = 3;
-const CLEAR_FLASH_MS = 260;
+/** Rows burst open, hang for a beat, then the stack lands. */
+const COLLAPSE_MS = 280;
+const COLLAPSE_HANG = 0.5;
 const DROP_TRAIL_MS = 180;
-const FLOAT_TEXT_MS = 780;
+const FLOAT_TEXT_MS = 900;
 const TOUCH_REPEAT_DELAY_MS = 175;
 const TOUCH_REPEAT_INTERVAL_MS = 58;
+/** Held keys: wait, then slide. Independent of the operating system's key repeat. */
+const DAS_MS = 150;
+const ARR_MS = 34;
+const SOFT_DROP_MS = 34;
+/** Freeze frames per number of lines cleared. */
+const HITSTOP_MS = [0, 24, 40, 60, 110];
+const CLEAR_NAMES = ["", "Single", "Double", "Triple", "Tetris"];
+
+/** Drawn, not typed: arrow characters turn into emoji on some phones. */
+const icon = (path) => `<svg class="tetris-touch-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}" /></svg>`;
+const ICONS = {
+  left: icon("M15 4 7 12l8 8"),
+  right: icon("m9 4 8 8-8 8"),
+  down: icon("m4 9 8 8 8-8"),
+  drop: icon("M12 3v11m-6-5 6 6 6-6M5 20h14"),
+  cw: icon("M19 12a7 7 0 1 1-2.2-5.1M19 3v5h-5"),
+  ccw: icon("M5 12a7 7 0 1 0 2.2-5.1M5 3v5h5"),
+  hold: icon("M4 8h13m-4-4 4 4-4 4M20 16H7m4-4-4 4 4 4")
+};
+
+const COACH_STEPS = [
+  { id: "tetris-move", keys: "<kbd>←</kbd><kbd>→</kbd> Move", touch: "Arrows below move the piece" },
+  { id: "tetris-rotate", keys: "<kbd>↑</kbd> Rotate", touch: "Tap CW to rotate" },
+  { id: "tetris-drop", keys: "<kbd>Space</kbd> Drop", touch: "Tap Drop to slam it down" },
+  { id: "tetris-hold", keys: "<kbd>C</kbd> Hold a piece for later", touch: "Hold saves a piece for later" }
+];
 
 function safeCall(fn, ...args) {
   if (typeof fn === "function") {
@@ -36,145 +68,15 @@ function readTetrisHigh(storage) {
   const stats = safeCall(() => storage?.getStats?.());
   return {
     highScore: Number(stats?.tetris?.highScore) || 0,
-    bestLines: Number(stats?.tetris?.bestLines) || 0
+    bestLines: Number(stats?.tetris?.bestLines) || 0,
+    bestSprintMs: Number(stats?.tetris?.bestSprintMs) || 0
   };
 }
 
-function roundedRectPath(ctx, x, y, w, h, r) {
-  const radius = Math.min(r, w / 2, h / 2);
-  ctx.beginPath();
-  ctx.moveTo(x + radius, y);
-  ctx.arcTo(x + w, y, x + w, y + h, radius);
-  ctx.arcTo(x + w, y + h, x, y + h, radius);
-  ctx.arcTo(x, y + h, x, y, radius);
-  ctx.arcTo(x, y, x + w, y, radius);
-  ctx.closePath();
-}
-
-function drawBlock(ctx, px, py, size, type, alpha = 1, glow = false) {
-  const palette = PIECE_COLORS[type] || PIECE_COLORS.I;
-  const inset = Math.max(1, size * 0.055);
-  const x = px + inset;
-  const y = py + inset;
-  const s = size - inset * 2;
-  const r = Math.max(2, s * 0.18);
-
-  ctx.save();
-  ctx.globalAlpha = alpha;
-
-  if (glow) {
-    ctx.shadowColor = palette.glow;
-    ctx.shadowBlur = Math.max(6, size * 0.42);
-  }
-
-  const grad = ctx.createLinearGradient(x, y, x + s, y + s);
-  grad.addColorStop(0, palette.light);
-  grad.addColorStop(0.22, palette.base);
-  grad.addColorStop(0.82, palette.base);
-  grad.addColorStop(1, palette.dark);
-  roundedRectPath(ctx, x, y, s, s, r);
-  ctx.fillStyle = grad;
-  ctx.fill();
-
-  ctx.shadowBlur = 0;
-
-  const inner = Math.max(2, s * 0.18);
-  if (s > inner * 2 + 2) {
-    roundedRectPath(ctx, x + inner, y + inner, s - inner * 2, s - inner * 2, Math.max(1, r * 0.5));
-    ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
-    ctx.fill();
-  }
-
-  ctx.beginPath();
-  ctx.moveTo(x + r, y + 1);
-  ctx.lineTo(x + s - r, y + 1);
-  ctx.moveTo(x + 1, y + s - r);
-  ctx.lineTo(x + 1, y + r);
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.5)";
-  ctx.lineWidth = Math.max(1, size * 0.045);
-  ctx.stroke();
-
-  roundedRectPath(ctx, x, y, s, s, r);
-  ctx.strokeStyle = palette.light;
-  ctx.globalAlpha = alpha * 0.65;
-  ctx.lineWidth = Math.max(0.75, size * 0.035);
-  ctx.stroke();
-
-  ctx.restore();
-}
-
-function drawGhostBlock(ctx, px, py, size, type) {
-  const palette = PIECE_COLORS[type] || PIECE_COLORS.I;
-  const inset = Math.max(1.5, size * 0.08);
-  const x = px + inset;
-  const y = py + inset;
-  const s = size - inset * 2;
-  const r = Math.max(2, s * 0.16);
-
-  ctx.save();
-  roundedRectPath(ctx, x, y, s, s, r);
-  ctx.fillStyle = palette.glow;
-  ctx.globalAlpha = 0.14;
-  ctx.fill();
-
-  ctx.globalAlpha = 0.72;
-  ctx.strokeStyle = palette.base;
-  ctx.lineWidth = Math.max(1.2, size * 0.055);
-  ctx.setLineDash([Math.max(3, size * 0.14), Math.max(2, size * 0.1)]);
-  roundedRectPath(ctx, x, y, s, s, r);
-  ctx.stroke();
-  ctx.restore();
-}
-
-function getPieceTightBounds(type) {
-  const matrix = PIECES[type].rotations[0];
-  let minR = matrix.length;
-  let maxR = -1;
-  let minC = matrix[0].length;
-  let maxC = -1;
-  for (let r = 0; r < matrix.length; r += 1) {
-    for (let c = 0; c < matrix[r].length; c += 1) {
-      if (matrix[r][c]) {
-        if (r < minR) minR = r;
-        if (r > maxR) maxR = r;
-        if (c < minC) minC = c;
-        if (c > maxC) maxC = c;
-      }
-    }
-  }
-  return {
-    matrix,
-    minR,
-    minC,
-    rows: maxR - minR + 1,
-    cols: maxC - minC + 1
-  };
-}
-
-function drawMiniPiece(ctx, type, boxX, boxY, boxW, boxH, alpha = 1) {
-  if (!type || !PIECES[type]) return;
-  const { matrix, minR, minC, rows, cols } = getPieceTightBounds(type);
-  const cellSize = Math.floor(Math.min((boxW - 10) / 4, (boxH - 8) / 2.6, 20));
-  const pieceW = cols * cellSize;
-  const pieceH = rows * cellSize;
-  const startX = boxX + (boxW - pieceW) / 2;
-  const startY = boxY + (boxH - pieceH) / 2;
-
-  for (let r = minR; r < minR + rows; r += 1) {
-    for (let c = minC; c < minC + cols; c += 1) {
-      if (matrix[r][c]) {
-        drawBlock(
-          ctx,
-          startX + (c - minC) * cellSize,
-          startY + (r - minR) * cellSize,
-          cellSize,
-          type,
-          alpha,
-          alpha > 0.8
-        );
-      }
-    }
-  }
+/** Rows between the floor and the highest settled block. */
+function stackHeight(board) {
+  const top = board.findIndex((row) => row.some(Boolean));
+  return top === -1 ? 0 : BOARD_HEIGHT - top;
 }
 
 function configureHiDPICanvas(canvas, cssW, cssH) {
@@ -197,28 +99,45 @@ function configureHiDPICanvas(canvas, cssW, cssH) {
 export function mount(container, ctx = {}) {
   const sound = ctx?.sound;
   const storage = ctx?.storage;
+  const settings = ctx?.settings;
+  const tokens = ctx?.tokens;
   const onStatsChange = ctx?.onStatsChange;
+  const setting = (name, fallback) => settings?.get(name) ?? fallback;
 
   const engine = new TetrisEngine();
   let highStats = readTetrisHigh(storage);
   let sessionStartBest = highStats.highScore;
   let newBestAchieved = false;
   let persistedForGameOver = false;
+  let shownLevel = 1;
 
   // Visual effects state
-  let flashRows = [];
-  let flashTimer = 0;
+  let collapse = null;
+  let hitstop = 0;
+  let trauma = 0;
   let particles = [];
   let dropTrails = [];
   let floatingText = null;
-  let boardShake = 0;
+  let clock = 0;
+
+  // Held keys per action, repeated by the frame loop. Left and A do the same
+  // thing and may overlap, so each is tracked on its own.
+  const heldLeft = new Set();
+  const heldRight = new Set();
+  let slideDir = 0;
+  let slideTimer = 0;
+  const heldDown = new Set();
+  let softTimer = 0;
 
   // Sizing state
   let boardCssW = 300;
   let boardCssH = 600;
   let cellSize = 30;
   let nextCssW = 108;
-  let nextCssH = 198;
+  let nextCssH = 216;
+  let holdCssW = 108;
+  let holdCssH = 72;
+  let nextVertical = true;
   let boardCtx = null;
   let holdCtx = null;
   let nextCtx = null;
@@ -271,7 +190,6 @@ export function mount(container, ctx = {}) {
         <div class="tetris-preview-box">
           <canvas class="tetris-hold-canvas" data-testid="tetris-hold-canvas" aria-label="Held tetromino preview"></canvas>
         </div>
-        <span class="tetris-key-hint">C / Shift</span>
       </aside>
 
       <section class="tetris-panel tetris-stats-panel" aria-label="Game statistics">
@@ -280,12 +198,16 @@ export function mount(container, ctx = {}) {
           <span class="tetris-stat-value tetris-stat-accent" data-testid="tetris-score">0</span>
         </div>
         <div class="tetris-stat">
-          <span class="tetris-stat-label">Best</span>
+          <span class="tetris-stat-label" data-role="best-label">Best</span>
           <span class="tetris-stat-value" data-testid="tetris-high">${highStats.highScore.toLocaleString()}</span>
         </div>
-        <div class="tetris-stat">
+        <div class="tetris-stat" data-role="level-stat">
           <span class="tetris-stat-label">Level</span>
           <span class="tetris-stat-value" data-testid="tetris-level">1</span>
+        </div>
+        <div class="tetris-stat" data-role="time-stat" hidden>
+          <span class="tetris-stat-label">Time</span>
+          <span class="tetris-stat-value tetris-stat-accent" data-testid="tetris-time">0:00.0</span>
         </div>
         <div class="tetris-stat">
           <span class="tetris-stat-label">Lines</span>
@@ -300,28 +222,26 @@ export function mount(container, ctx = {}) {
 
           <div class="tetris-overlay" data-role="pause-overlay" hidden>
             <div class="tetris-overlay-card">
-              <div class="tetris-overlay-kicker">Paused</div>
-              <h2 class="tetris-overlay-title">Take a Breath</h2>
-              <p class="tetris-overlay-sub">Press <kbd>P</kbd> or tap Resume to keep stacking.</p>
+              <h2 class="tetris-overlay-title">Paused</h2>
               <div class="tetris-overlay-actions">
-                <button type="button" class="tetris-btn tetris-btn-primary" data-action="resume">Resume</button>
-                <button type="button" class="tetris-btn" data-action="restart">Restart</button>
+                <button type="button" class="key-btn is-primary" data-action="resume">Resume</button>
+                <button type="button" class="key-btn" data-action="restart">Restart</button>
               </div>
             </div>
           </div>
 
-          <div class="tetris-overlay tetris-overlay-gameover" data-role="gameover-overlay" hidden>
+          <div class="tetris-overlay" data-role="gameover-overlay" hidden>
             <div class="tetris-overlay-card">
-              <div class="tetris-overlay-kicker tetris-kicker-danger">Stack Out</div>
-              <h2 class="tetris-overlay-title">Game Over</h2>
-              <div class="tetris-newbest-pill" data-role="newbest-pill" hidden>★ New Best!</div>
+              <h2 class="tetris-overlay-title" data-role="final-title">Game over</h2>
+              <p class="tetris-newbest" data-role="newbest-pill" hidden>New best</p>
               <dl class="tetris-final-grid">
-                <div><dt>Score</dt><dd data-role="final-score">0</dd></div>
+                <div><dt data-role="final-main-label">Score</dt><dd data-role="final-score">0</dd></div>
                 <div><dt>Lines</dt><dd data-role="final-lines">0</dd></div>
                 <div><dt>Best</dt><dd data-role="final-best">0</dd></div>
               </dl>
               <div class="tetris-overlay-actions">
-                <button type="button" class="tetris-btn tetris-btn-primary" data-action="restart">Play Again</button>
+                <button type="button" class="key-btn is-primary" data-action="restart">Play again</button>
+                <button type="button" class="key-btn" data-action="other-mode" data-role="other-mode">Try Sprint</button>
               </div>
             </div>
           </div>
@@ -337,51 +257,57 @@ export function mount(container, ctx = {}) {
 
       <section class="tetris-panel tetris-actions-panel" aria-label="Game controls">
         <div class="tetris-action-btns">
-          <button type="button" class="tetris-btn tetris-btn-primary" data-action="pause">Pause</button>
-          <button type="button" class="tetris-btn" data-action="restart">Restart</button>
+          <button type="button" class="key-btn is-primary" data-action="pause">Pause</button>
+          <button type="button" class="key-btn" data-action="restart">Restart</button>
         </div>
-        <div class="tetris-legend" aria-label="Keyboard controls">
-          <div><kbd>←</kbd><kbd>→</kbd> <span>Move</span></div>
-          <div><kbd>↑</kbd><kbd>X</kbd> <span>Rotate CW</span></div>
-          <div><kbd>Z</kbd> <span>Rotate CCW</span></div>
-          <div><kbd>↓</kbd><kbd>S</kbd> <span>Soft Drop</span></div>
-          <div><kbd>Space</kbd> <span>Hard Drop</span></div>
-          <div><kbd>C</kbd><kbd>Shift</kbd> <span>Hold</span></div>
-          <div><kbd>P</kbd> <span>Pause</span></div>
-          <div><kbd>R</kbd> <span>Restart</span></div>
+        <div class="tetris-modes" role="group" aria-label="Game mode">
+          <button type="button" data-action="mode-marathon" data-mode="marathon" aria-pressed="true">Marathon</button>
+          <button type="button" data-action="mode-sprint" data-mode="sprint" aria-pressed="false">Sprint 40</button>
         </div>
+        <details class="tetris-legend">
+          <summary>Keys</summary>
+          <dl>
+            <div><dt>Move</dt><dd><kbd class="key">←</kbd><kbd class="key">→</kbd></dd></div>
+            <div><dt>Rotate</dt><dd><kbd class="key">↑</kbd><kbd class="key">Z</kbd></dd></div>
+            <div><dt>Soft drop</dt><dd><kbd class="key">↓</kbd></dd></div>
+            <div><dt>Hard drop</dt><dd><kbd class="key">Space</kbd></dd></div>
+            <div><dt>Hold</dt><dd><kbd class="key">C</kbd></dd></div>
+            <div><dt>Pause</dt><dd><kbd class="key">P</kbd></dd></div>
+            <div><dt>Restart</dt><dd><kbd class="key">R</kbd></dd></div>
+          </dl>
+        </details>
       </section>
 
       <div class="tetris-touch-bar" role="group" aria-label="Touch game controls">
         <div class="tetris-touch-row tetris-touch-row-top">
           <button type="button" class="tetris-touch-btn" data-touch="hold" aria-label="Hold piece">
-            <span class="tetris-touch-icon">⇄</span>
+            ${ICONS.hold}
             <span class="tetris-touch-label">Hold</span>
           </button>
           <button type="button" class="tetris-touch-btn" data-touch="rotate-ccw" aria-label="Rotate counter-clockwise">
-            <span class="tetris-touch-icon">↺</span>
+            ${ICONS.ccw}
             <span class="tetris-touch-label">CCW</span>
           </button>
           <button type="button" class="tetris-touch-btn" data-touch="rotate-cw" aria-label="Rotate clockwise">
-            <span class="tetris-touch-icon">↻</span>
+            ${ICONS.cw}
             <span class="tetris-touch-label">CW</span>
           </button>
           <button type="button" class="tetris-touch-btn tetris-touch-accent" data-touch="hard-drop" aria-label="Hard drop">
-            <span class="tetris-touch-icon">⤓</span>
+            ${ICONS.drop}
             <span class="tetris-touch-label">Drop</span>
           </button>
         </div>
         <div class="tetris-touch-row tetris-touch-row-bottom">
           <button type="button" class="tetris-touch-btn tetris-touch-move" data-touch="left" aria-label="Move left">
-            <span class="tetris-touch-icon">◀</span>
+            ${ICONS.left}
             <span class="tetris-touch-label">Left</span>
           </button>
           <button type="button" class="tetris-touch-btn tetris-touch-move" data-touch="soft-drop" aria-label="Soft drop">
-            <span class="tetris-touch-icon">▼</span>
+            ${ICONS.down}
             <span class="tetris-touch-label">Soft</span>
           </button>
           <button type="button" class="tetris-touch-btn tetris-touch-move" data-touch="right" aria-label="Move right">
-            <span class="tetris-touch-icon">▶</span>
+            ${ICONS.right}
             <span class="tetris-touch-label">Right</span>
           </button>
         </div>
@@ -408,6 +334,15 @@ export function mount(container, ctx = {}) {
   const finalLinesEl = root.querySelector('[data-role="final-lines"]');
   const finalBestEl = root.querySelector('[data-role="final-best"]');
   const pauseBtn = root.querySelector('[data-action="pause"]');
+  const timeEl = root.querySelector('[data-testid="tetris-time"]');
+  const timeStat = root.querySelector('[data-role="time-stat"]');
+  const levelStat = root.querySelector('[data-role="level-stat"]');
+  const bestLabel = root.querySelector('[data-role="best-label"]');
+  const finalTitle = root.querySelector('[data-role="final-title"]');
+  const finalMainLabel = root.querySelector('[data-role="final-main-label"]');
+  const otherModeBtn = root.querySelector('[data-role="other-mode"]');
+  const modeButtons = root.querySelectorAll("[data-mode]");
+  const coach = settings ? createCoach(boardFrame, { settings, steps: COACH_STEPS }) : null;
 
   function playSound(name) {
     safeCall(() => sound?.play?.(name));
@@ -417,94 +352,76 @@ export function mount(container, ctx = {}) {
     if (!mounted || !mainCanvas || !holdCanvas || !nextCanvas) return;
     const vw = globalThis.innerWidth || 1024;
     const vh = globalThis.innerHeight || 768;
-    const isMobile = vw <= 760;
+    const isPhone = vw <= 760;
+    const isShort = !isPhone && vh <= 480;
 
     let maxW;
     let maxH;
-    if (isMobile) {
-      maxW = Math.min(vw - 36, 320);
-      maxH = Math.max(320, Math.min(vh - 300, 540));
+    if (isPhone) {
+      maxW = Math.min(vw - 148, 340);
+      maxH = Math.max(300, vh - 356);
+    } else if (isShort) {
+      maxW = 340;
+      maxH = Math.max(260, vh - 92);
     } else {
-      maxW = Math.min(340, vw - 360);
-      maxH = Math.max(440, Math.min(vh - 150, 640));
+      maxW = Math.min(340, vw - 380);
+      maxH = Math.max(400, Math.min(vh - 118, 720));
     }
 
-    cellSize = Math.max(15, Math.floor(Math.min(maxW / BOARD_WIDTH, maxH / BOARD_HEIGHT)));
+    cellSize = Math.max(13, Math.floor(Math.min(maxW / BOARD_WIDTH, maxH / BOARD_HEIGHT)));
     boardCssW = cellSize * BOARD_WIDTH;
     boardCssH = cellSize * BOARD_HEIGHT;
     boardCtx = configureHiDPICanvas(mainCanvas, boardCssW, boardCssH);
 
-    if (isMobile) {
-      const nextBox = nextCanvas.parentElement;
-      const measuredNextW =
-        nextBox && nextBox.clientWidth > 0 ? nextBox.clientWidth - 10 : vw - 152;
-      nextCssW = Math.min(152, Math.max(96, Math.floor(measuredNextW)));
-      nextCssH = 46;
-      holdCtx = configureHiDPICanvas(holdCanvas, 68, 46);
-      nextCtx = configureHiDPICanvas(nextCanvas, nextCssW, nextCssH);
+    nextVertical = !isShort;
+    if (isPhone) {
+      [holdCssW, holdCssH, nextCssW, nextCssH] = [54, 44, 54, 132];
+    } else if (isShort) {
+      [holdCssW, holdCssH, nextCssW, nextCssH] = [66, 42, 168, 42];
     } else {
-      nextCssW = 108;
-      nextCssH = 198;
-      holdCtx = configureHiDPICanvas(holdCanvas, 108, 72);
-      nextCtx = configureHiDPICanvas(nextCanvas, nextCssW, nextCssH);
+      [holdCssW, holdCssH, nextCssW, nextCssH] = [108, 72, 108, 216];
     }
+    holdCtx = configureHiDPICanvas(holdCanvas, holdCssW, holdCssH);
+    nextCtx = configureHiDPICanvas(nextCanvas, nextCssW, nextCssH);
   }
 
-  function spawnClearEffects(rows, count, combo) {
-    flashRows = rows.slice();
-    flashTimer = CLEAR_FLASH_MS;
-    boardShake = Math.min(7, 1.8 + count * 1.15);
+  function say(text, sub = "", color = "#f3ead7") {
+    floatingText = { text, sub, color, timer: FLOAT_TEXT_MS };
+  }
 
-    for (let i = 0; i < rows.length; i += 1) {
-      const r = rows[i];
-      const py = (r + 0.5) * cellSize;
+  function spawnClearEffects(ev) {
+    collapse = { rows: ev.rows, cells: ev.clearedCells, timer: COLLAPSE_MS };
+    hitstop = HITSTOP_MS[ev.count];
+    trauma = Math.min(1, trauma + 0.12 + ev.count * 0.16);
+
+    ev.rows.forEach((row, i) => {
       for (let c = 0; c < BOARD_WIDTH; c += 1) {
-        const px = (c + 0.5) * cellSize;
-        for (let k = 0; k < 2; k += 1) {
-          const angle = (Math.random() - 0.5) * Math.PI * 1.4;
-          const speed = 55 + Math.random() * 140;
+        const tile = TILE[ev.clearedCells[i][c]];
+        for (let k = 0; k < (ev.count === 4 ? 3 : 2); k += 1) {
+          const life = 320 + Math.random() * 300;
           particles.push({
-            x: px,
-            y: py,
-            vx: Math.cos(angle) * speed * (Math.random() < 0.5 ? -1 : 1),
-            vy: -30 + Math.sin(angle) * speed * 0.65,
-            size: 2.2 + Math.random() * 3.2,
-            color: count === 4 ? "#22d3ee" : "#e0f2fe",
-            life: 320 + Math.random() * 240,
-            maxLife: 560
+            x: (c + 0.5) * cellSize,
+            y: (row + 0.5) * cellSize,
+            vx: (c - 4.5) * 24 + (Math.random() - 0.5) * 120,
+            vy: -60 - Math.random() * 130,
+            size: cellSize * (0.1 + Math.random() * 0.12),
+            color: k === 0 ? tile.lit : tile.face,
+            life,
+            maxLife: life
           });
         }
       }
-    }
+    });
 
-    let text = "";
-    let color = "#22d3ee";
-    if (count === 4) {
-      text = "TETRIS!";
-      color = "#22d3ee";
-    } else if (count === 3) {
-      text = "TRIPLE";
-      color = "#c084fc";
-    } else if (count === 2) {
-      text = "DOUBLE";
-      color = "#34d399";
-    } else if (count === 1) {
-      text = "SINGLE";
-      color = "#bae6fd";
-    }
-
-    floatingText = {
-      text,
-      sub: combo > 0 ? `COMBO ×${combo}` : "",
-      color,
-      timer: FLOAT_TEXT_MS,
-      duration: FLOAT_TEXT_MS
-    };
+    const extras = [];
+    if (ev.backToBack) extras.push("Back to back");
+    if (ev.combo > 0) extras.push(`Combo ×${ev.combo}`);
+    say(CLEAR_NAMES[ev.count], extras.join(" · "), ev.count === 4 ? "#ffb648" : "#f3ead7");
   }
 
   function spawnDropTrail(ev) {
     if (!ev || ev.dropped <= 0) return;
-    const palette = PIECE_COLORS[ev.pieceType] || PIECE_COLORS.I;
+    const tile = TILE[ev.pieceType];
     const matrix = PIECES[ev.pieceType].rotations[ev.rotation];
     let minC = 99;
     let maxC = -1;
@@ -524,14 +441,16 @@ export function mount(container, ctx = {}) {
       w: (maxC - minC + 1) * cellSize,
       y1: Math.max(0, ev.startY) * cellSize,
       y2: (ev.endY + maxR + 1) * cellSize,
-      color: palette.base,
+      color: tile.face,
       timer: DROP_TRAIL_MS,
       duration: DROP_TRAIL_MS
     });
-    boardShake = Math.max(boardShake, Math.min(3.5, ev.dropped * 0.25));
+    trauma = Math.min(1, trauma + Math.min(0.3, ev.dropped * 0.02));
   }
 
   function persistIfNeeded(state, force = false) {
+    // Sprint is judged on time alone and must not feed the Marathon records.
+    if (state.mode !== "marathon") return;
     const beatScore = state.score > highStats.highScore;
     const beatLines = state.lines > highStats.bestLines;
     if (beatScore || beatLines) {
@@ -541,6 +460,7 @@ export function mount(container, ctx = {}) {
         newBestAchieved = true;
       }
       highStats = {
+        ...highStats,
         highScore: Math.max(highStats.highScore, state.score),
         bestLines: Math.max(highStats.bestLines, state.lines)
       };
@@ -550,6 +470,7 @@ export function mount(container, ctx = {}) {
       const updated = safeCall(() => storage?.updateTetris?.(state.score, state.lines));
       if (updated?.tetris) {
         highStats = {
+          ...highStats,
           highScore: Math.max(highStats.highScore, Number(updated.tetris.highScore) || 0),
           bestLines: Math.max(highStats.bestLines, Number(updated.tetris.bestLines) || 0)
         };
@@ -558,74 +479,147 @@ export function mount(container, ctx = {}) {
     }
   }
 
+  function finishSprint(elapsedMs) {
+    newBestAchieved = !highStats.bestSprintMs || elapsedMs < highStats.bestSprintMs;
+    safeCall(() => storage?.recordSprint?.(elapsedMs));
+    if (newBestAchieved) highStats = { ...highStats, bestSprintMs: Math.floor(elapsedMs) };
+    playSound("win");
+    tokens?.award("tetris-sprint");
+    safeCall(() => onStatsChange?.());
+  }
+
   function handleEngineEvents(events, state) {
     let sawClear = false;
-    let sawGameOver = false;
-
-    for (let i = 0; i < events.length; i += 1) {
-      const ev = events[i];
+    let hardDropped = false;
+    for (const ev of events) {
       if (ev.type === "drop") {
+        hardDropped = true;
         spawnDropTrail(ev);
         playSound("drop");
-      } else if (ev.type === "clear") {
+      } else if (ev.type === "lock" && !hardDropped) {
+        playSound("lock");
+      } else if (ev.type === "clear" || ev.type === "tetris") {
         sawClear = true;
-        spawnClearEffects(ev.rows, ev.count, ev.combo);
-        playSound("clear");
-      } else if (ev.type === "tetris") {
-        sawClear = true;
-        spawnClearEffects(ev.rows, ev.count, ev.combo);
-        playSound("tetris");
-      } else if (ev.type === "gameover") {
-        sawGameOver = true;
+        spawnClearEffects(ev);
+        playSound(ev.type);
+        if (ev.count === 4) tokens?.award("tetris-four");
+        if (ev.backToBack) tokens?.award("tetris-b2b");
+        if (state.mode === "marathon" && state.lines >= 50) tokens?.award("tetris-fifty");
+        if (ev.level > shownLevel) {
+          shownLevel = ev.level;
+          say(`Level ${ev.level}`, CLEAR_NAMES[ev.count], "#7fe3d4");
+        }
+      } else if (ev.type === "complete") {
+        persistedForGameOver = true;
+        finishSprint(ev.elapsedMs);
       }
     }
 
-    if (sawClear) {
-      persistIfNeeded(state, false);
-    }
-    if (sawGameOver || (state.gameOver && !persistedForGameOver)) {
+    if (sawClear) persistIfNeeded(state, false);
+    if (state.gameOver && !persistedForGameOver) {
       persistedForGameOver = true;
+      trauma = 0.8;
       playSound("gameover");
       persistIfNeeded(state, true);
     }
   }
 
   function syncHud(state) {
-    scoreEl.textContent = state.score.toLocaleString();
-    highEl.textContent = Math.max(highStats.highScore, state.score).toLocaleString();
-    levelEl.textContent = String(state.level);
-    linesEl.textContent = String(state.lines);
+    const sprint = state.mode === "sprint";
+    const best = sprint
+      ? (highStats.bestSprintMs ? formatSprint(highStats.bestSprintMs) : "–")
+      : Math.max(highStats.highScore, state.score).toLocaleString();
 
-    if (state.combo > 0) {
-      comboBadge.hidden = false;
-      comboBadge.textContent = `Combo ×${state.combo}`;
-    } else {
-      comboBadge.hidden = true;
-    }
+    scoreEl.textContent = state.score.toLocaleString();
+    highEl.textContent = best;
+    bestLabel.textContent = sprint ? "Best time" : "Best";
+    levelEl.textContent = String(state.level);
+    linesEl.textContent = sprint ? `${Math.min(state.lines, SPRINT_GOAL_LINES)}/${SPRINT_GOAL_LINES}` : String(state.lines);
+    timeEl.textContent = formatSprint(state.elapsedMs);
+    timeStat.hidden = !sprint;
+    levelStat.hidden = sprint;
+    comboBadge.hidden = state.combo <= 0;
+    comboBadge.textContent = `Combo ×${state.combo}`;
 
     if (pauseBtn) {
       pauseBtn.textContent = state.paused ? "Resume" : "Pause";
       pauseBtn.disabled = state.gameOver;
     }
+    modeButtons.forEach((btn) => {
+      btn.setAttribute("aria-pressed", String(btn.getAttribute("data-mode") === state.mode));
+    });
 
+    // Let the last hit and collapse play out before covering the board.
+    const settled = collapse === null && hitstop <= 0;
+    gameoverOverlay.hidden = !(state.gameOver && settled);
+    pauseOverlay.hidden = !(state.paused && !state.gameOver);
     if (state.gameOver) {
-      pauseOverlay.hidden = true;
-      gameoverOverlay.hidden = false;
-      finalScoreEl.textContent = state.score.toLocaleString();
+      finalTitle.textContent = state.completed ? "40 lines" : "Game over";
+      finalMainLabel.textContent = sprint ? "Time" : "Score";
+      finalScoreEl.textContent = sprint ? formatSprint(state.elapsedMs) : state.score.toLocaleString();
       finalLinesEl.textContent = String(state.lines);
-      finalBestEl.textContent = Math.max(highStats.highScore, state.score).toLocaleString();
+      finalBestEl.textContent = best;
       newBestPill.hidden = !newBestAchieved;
-    } else if (state.paused) {
-      gameoverOverlay.hidden = true;
-      pauseOverlay.hidden = false;
-    } else {
-      pauseOverlay.hidden = true;
-      gameoverOverlay.hidden = true;
+      otherModeBtn.textContent = sprint ? "Play Marathon" : "Try Sprint";
     }
 
-    if (boardFrame) {
-      boardFrame.classList.toggle("is-paused", state.paused && !state.gameOver);
-      boardFrame.classList.toggle("is-gameover", state.gameOver);
+    const height = stackHeight(state.board);
+    boardFrame.classList.toggle("is-danger", height >= 15 && !state.gameOver);
+    boardFrame.classList.toggle("is-gameover", state.gameOver && !state.completed);
+    safeCall(() => sound?.setIntensity?.(state.paused || state.gameOver ? 0 : Math.max(height / 18, (state.level - 1) / 12)));
+  }
+
+  /** For each row now on the board, how far above its resting place it is drawn. */
+  function collapseOffsets() {
+    const offsets = Array(BOARD_HEIGHT).fill(0);
+    if (!collapse) return offsets;
+    const progress = 1 - collapse.timer / COLLAPSE_MS;
+    const fall = Math.max(0, (progress - COLLAPSE_HANG) / (1 - COLLAPSE_HANG));
+    const remaining = 1 - fall * fall;
+    const survivors = [];
+    for (let r = 0; r < BOARD_HEIGHT; r += 1) {
+      if (!collapse.rows.includes(r)) survivors.push(r);
+    }
+    const added = collapse.rows.length;
+    survivors.forEach((oldRow, i) => {
+      offsets[i + added] = (oldRow - (i + added)) * cellSize * remaining;
+    });
+    return offsets;
+  }
+
+  function renderClearedRows(g) {
+    const progress = 1 - collapse.timer / COLLAPSE_MS;
+    const open = Math.min(1, progress / COLLAPSE_HANG);
+    if (open >= 1) return;
+    const flash = setting("reduceFlashes", false) ? 0.25 : 0.9;
+    collapse.rows.forEach((row, i) => {
+      for (let c = 0; c < BOARD_WIDTH; c += 1) {
+        // The burst opens from the middle of the row outwards.
+        if (Math.abs(c - 4.5) / 5 < open) continue;
+        drawBlock(g, c * cellSize, row * cellSize, cellSize, collapse.cells[i][c], {
+          lit: flash * (1 - open * 0.6)
+        });
+      }
+    });
+  }
+
+  function renderPiece(g, state, symbols) {
+    if (!state.current) return;
+    const { type, rotation, x, y, cells } = state.current;
+    if (state.ghostY !== null && state.ghostY > y && !state.gameOver && !collapse) {
+      PIECES[type].rotations[rotation].forEach((row, r) => row.forEach((filled, c) => {
+        if (filled && state.ghostY + r >= 0) {
+          drawGhostBlock(g, (x + c) * cellSize, (state.ghostY + r) * cellSize, cellSize, type);
+        }
+      }));
+    }
+    for (const cell of cells) {
+      if (cell.y < 0) continue;
+      drawBlock(g, cell.x * cellSize, cell.y * cellSize, cellSize, type, {
+        symbols,
+        alpha: state.gameOver ? 0.5 : 1,
+        lit: state.lockProgress * 0.3
+      });
     }
   }
 
@@ -634,179 +628,90 @@ export function mount(container, ctx = {}) {
     const g = boardCtx;
     const w = boardCssW;
     const h = boardCssH;
+    const symbols = setting("blockSymbols", false);
 
     g.save();
-    g.clearRect(0, 0, w, h);
+    drawWell(g, w, h, cellSize, state.level);
 
-    if (boardShake > 0.2) {
-      const sx = (Math.random() - 0.5) * boardShake;
-      const sy = (Math.random() - 0.5) * boardShake;
-      g.translate(sx, sy);
+    for (const trail of dropTrails) {
+      const gradient = g.createLinearGradient(0, trail.y1, 0, trail.y2);
+      gradient.addColorStop(0, "rgba(255, 255, 255, 0)");
+      gradient.addColorStop(1, trail.color);
+      g.globalAlpha = (trail.timer / trail.duration) * 0.35;
+      g.fillStyle = gradient;
+      g.fillRect(trail.x, trail.y1, trail.w, Math.max(0, trail.y2 - trail.y1));
     }
+    g.globalAlpha = 1;
 
-    const bg = g.createLinearGradient(0, 0, 0, h);
-    bg.addColorStop(0, "#050a16");
-    bg.addColorStop(0.5, "#070f20");
-    bg.addColorStop(1, "#040812");
-    g.fillStyle = bg;
-    g.fillRect(0, 0, w, h);
+    const offsets = collapseOffsets();
+    state.board.forEach((row, r) => row.forEach((cell, c) => {
+      if (cell) drawBlock(g, c * cellSize, r * cellSize + offsets[r], cellSize, cell, { symbols });
+    }));
+    if (collapse) renderClearedRows(g);
+    renderPiece(g, state, symbols);
 
-    const glowGrad = g.createRadialGradient(w * 0.5, h * 0.12, 8, w * 0.5, h * 0.12, w * 0.85);
-    glowGrad.addColorStop(0, "rgba(34, 211, 238, 0.08)");
-    glowGrad.addColorStop(1, "rgba(34, 211, 238, 0)");
-    g.fillStyle = glowGrad;
-    g.fillRect(0, 0, w, h);
-
-    g.strokeStyle = "rgba(148, 163, 184, 0.085)";
-    g.lineWidth = 1;
-    g.beginPath();
-    for (let c = 1; c < BOARD_WIDTH; c += 1) {
-      const x = Math.round(c * cellSize) + 0.5;
-      g.moveTo(x, 0);
-      g.lineTo(x, h);
-    }
-    for (let r = 1; r < BOARD_HEIGHT; r += 1) {
-      const y = Math.round(r * cellSize) + 0.5;
-      g.moveTo(0, y);
-      g.lineTo(w, y);
-    }
-    g.stroke();
-
-    for (let i = 0; i < dropTrails.length; i += 1) {
-      const tr = dropTrails[i];
-      const t = tr.timer / tr.duration;
-      const trailGrad = g.createLinearGradient(0, tr.y1, 0, tr.y2);
-      trailGrad.addColorStop(0, "rgba(255, 255, 255, 0)");
-      trailGrad.addColorStop(1, tr.color);
-      g.save();
-      g.globalAlpha = t * 0.28;
-      g.fillStyle = trailGrad;
-      g.fillRect(tr.x, tr.y1, tr.w, Math.max(0, tr.y2 - tr.y1));
-      g.restore();
-    }
-
-    for (let r = 0; r < BOARD_HEIGHT; r += 1) {
-      for (let c = 0; c < BOARD_WIDTH; c += 1) {
-        const cell = state.board[r][c];
-        if (cell) {
-          drawBlock(g, c * cellSize, r * cellSize, cellSize, cell, 1, false);
-        }
-      }
-    }
-
-    if (state.current && state.ghostY !== null && !state.gameOver) {
-      const { type, rotation, x, y } = state.current;
-      if (state.ghostY > y) {
-        const matrix = PIECES[type].rotations[rotation];
-        for (let r = 0; r < matrix.length; r += 1) {
-          for (let c = 0; c < matrix[r].length; c += 1) {
-            if (!matrix[r][c]) continue;
-            const gy = state.ghostY + r;
-            if (gy >= 0 && gy < BOARD_HEIGHT) {
-              drawGhostBlock(g, (x + c) * cellSize, gy * cellSize, cellSize, type);
-            }
-          }
-        }
-      }
-    }
-
-    if (state.current) {
-      const { type, cells } = state.current;
-      for (let i = 0; i < cells.length; i += 1) {
-        const c = cells[i];
-        if (c.y >= 0 && c.y < BOARD_HEIGHT) {
-          drawBlock(g, c.x * cellSize, c.y * cellSize, cellSize, type, state.gameOver ? 0.55 : 1, true);
-        }
-      }
-    }
-
-    if (flashTimer > 0 && flashRows.length > 0) {
-      const t = flashTimer / CLEAR_FLASH_MS;
-      g.save();
-      for (let i = 0; i < flashRows.length; i += 1) {
-        const py = flashRows[i] * cellSize;
-        g.fillStyle = `rgba(224, 242, 254, ${Math.min(0.95, t * 1.15)})`;
-        g.fillRect(0, py, w, cellSize);
-        g.fillStyle = `rgba(34, 211, 238, ${t * 0.7})`;
-        g.fillRect(0, py - 2, w, cellSize + 4);
-      }
-      g.restore();
-    }
-
-    for (let i = 0; i < particles.length; i += 1) {
-      const p = particles[i];
-      const alpha = Math.max(0, p.life / p.maxLife);
-      g.save();
-      g.globalAlpha = alpha;
+    for (const p of particles) {
+      g.globalAlpha = Math.max(0, p.life / p.maxLife);
       g.fillStyle = p.color;
-      g.shadowColor = p.color;
-      g.shadowBlur = 6;
       g.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
-      g.restore();
     }
+    g.globalAlpha = 1;
 
-    if (floatingText && floatingText.timer > 0 && floatingText.text) {
-      const progress = 1 - floatingText.timer / floatingText.duration;
-      const alpha = progress < 0.7 ? 1 : Math.max(0, 1 - (progress - 0.7) / 0.3);
-      const yPos = h * 0.44 - progress * 26;
-      g.save();
-      g.globalAlpha = alpha;
+    if (floatingText && gameoverOverlay.hidden) {
+      const progress = 1 - floatingText.timer / FLOAT_TEXT_MS;
+      const pop = 1 + Math.max(0, 0.12 - progress) * 2;
+      g.globalAlpha = progress < 0.7 ? 1 : Math.max(0, 1 - (progress - 0.7) / 0.3);
       g.textAlign = "center";
       g.textBaseline = "middle";
-      g.font = `900 ${Math.max(18, Math.round(cellSize * 0.85))}px ui-sans-serif, system-ui, sans-serif`;
-      g.shadowColor = floatingText.color;
-      g.shadowBlur = 16;
-      g.fillStyle = "#f8fafc";
-      g.fillText(floatingText.text, w / 2, yPos);
-      if (floatingText.sub) {
-        g.font = `800 ${Math.max(11, Math.round(cellSize * 0.46))}px ui-monospace, monospace`;
-        g.fillStyle = floatingText.color;
-        g.fillText(floatingText.sub, w / 2, yPos + Math.max(18, cellSize * 0.72));
+      g.lineJoin = "round";
+      const y = h * 0.3 - progress * cellSize * 0.8;
+      const lines = [
+        [floatingText.text, `${Math.round(cellSize * 1.15 * pop)}px Bungee, "Arial Black", sans-serif`, floatingText.color, y],
+        [floatingText.sub, `700 ${Math.max(14, Math.round(cellSize * 0.62))}px "Barlow Semi Condensed", sans-serif`, "#f3ead7", y + cellSize * 1.1]
+      ];
+      for (const [text, font, color, lineY] of lines) {
+        if (!text) continue;
+        g.font = font;
+        g.lineWidth = Math.max(4, cellSize * 0.24);
+        g.strokeStyle = "rgba(6, 13, 12, 0.9)";
+        g.strokeText(text, w / 2, lineY);
+        g.fillStyle = color;
+        g.fillText(text, w / 2, lineY);
       }
-      g.restore();
+      g.globalAlpha = 1;
     }
-
     g.restore();
+  }
+
+  function applyShake() {
+    const strength = trauma * trauma * 9 * setting("shake", 0.7);
+    boardFrame.style.transform = strength < 0.15
+      ? ""
+      : `translate(${(Math.sin(clock * 0.071) * strength).toFixed(2)}px, ${(Math.sin(clock * 0.093 + 1.7) * strength).toFixed(2)}px)`;
   }
 
   function renderHold(state) {
     if (!holdCtx) return;
-    const isMobile = (globalThis.innerWidth || 1024) <= 760;
-    const w = isMobile ? 68 : 108;
-    const h = isMobile ? 46 : 72;
-    holdCtx.clearRect(0, 0, w, h);
+    holdCtx.clearRect(0, 0, holdCssW, holdCssH);
     if (state.hold) {
-      drawMiniPiece(holdCtx, state.hold, 0, 0, w, h, state.canHold ? 1 : 0.38);
+      drawMiniPiece(holdCtx, state.hold, 0, 0, holdCssW, holdCssH, {
+        alpha: state.canHold ? 1 : 0.35,
+        symbols: setting("blockSymbols", false)
+      });
     }
   }
 
   function renderNext(state) {
     if (!nextCtx) return;
-    const isMobile = (globalThis.innerWidth || 1024) <= 760;
-    const w = nextCssW;
-    const h = nextCssH;
-    nextCtx.clearRect(0, 0, w, h);
-
-    const queue = state.next.slice(0, PREVIEW_COUNT);
-    if (isMobile) {
-      const slotW = w / PREVIEW_COUNT;
-      for (let i = 0; i < queue.length; i += 1) {
-        drawMiniPiece(nextCtx, queue[i], i * slotW, 0, slotW, h, i === 0 ? 1 : 0.8);
-      }
-    } else {
-      const slotH = h / PREVIEW_COUNT;
-      for (let i = 0; i < queue.length; i += 1) {
-        drawMiniPiece(nextCtx, queue[i], 0, i * slotH, w, slotH, i === 0 ? 1 : 0.82);
-        if (i < queue.length - 1) {
-          nextCtx.strokeStyle = "rgba(148, 163, 184, 0.12)";
-          nextCtx.lineWidth = 1;
-          nextCtx.beginPath();
-          nextCtx.moveTo(12, Math.round((i + 1) * slotH) + 0.5);
-          nextCtx.lineTo(w - 12, Math.round((i + 1) * slotH) + 0.5);
-          nextCtx.stroke();
-        }
-      }
-    }
+    nextCtx.clearRect(0, 0, nextCssW, nextCssH);
+    const slotW = nextVertical ? nextCssW : nextCssW / PREVIEW_COUNT;
+    const slotH = nextVertical ? nextCssH / PREVIEW_COUNT : nextCssH;
+    state.next.slice(0, PREVIEW_COUNT).forEach((type, i) => {
+      drawMiniPiece(nextCtx, type, nextVertical ? 0 : i * slotW, nextVertical ? i * slotH : 0, slotW, slotH, {
+        alpha: i === 0 ? 1 : 0.7,
+        symbols: setting("blockSymbols", false)
+      });
+    });
   }
 
   function renderAll() {
@@ -819,13 +724,15 @@ export function mount(container, ctx = {}) {
   }
 
   function updateEffects(dtMs) {
-    if (flashTimer > 0) {
-      flashTimer = Math.max(0, flashTimer - dtMs);
-      if (flashTimer === 0) flashRows = [];
+    clock += dtMs;
+    if (collapse) {
+      collapse.timer -= dtMs;
+      if (collapse.timer <= 0) {
+        collapse = null;
+        trauma = Math.min(1, trauma + 0.12);
+      }
     }
-    if (boardShake > 0) {
-      boardShake = Math.max(0, boardShake - dtMs * 0.032);
-    }
+    trauma = Math.max(0, trauma - dtMs / 620);
     if (floatingText) {
       floatingText.timer -= dtMs;
       if (floatingText.timer <= 0) floatingText = null;
@@ -846,36 +753,90 @@ export function mount(container, ctx = {}) {
         } else {
           p.x += p.vx * dtSec;
           p.y += p.vy * dtSec;
-          p.vy += 280 * dtSec;
+          p.vy += 620 * dtSec;
         }
+      }
+    }
+  }
+
+  function releaseKeys() {
+    heldLeft.clear();
+    heldRight.clear();
+    heldDown.clear();
+    slideDir = 0;
+    stopTouchRepeat();
+  }
+
+  function startGame(mode) {
+    playSound("click");
+    highStats = readTetrisHigh(storage);
+    sessionStartBest = highStats.highScore;
+    newBestAchieved = false;
+    persistedForGameOver = false;
+    shownLevel = 1;
+    collapse = null;
+    hitstop = 0;
+    trauma = 0;
+    particles = [];
+    dropTrails = [];
+    floatingText = null;
+    engine.restart({ mode });
+    if (mode === "sprint") say("Sprint", "Clear 40 lines fast", "#7fe3d4");
+    renderAll();
+  }
+
+  function pauseGame() {
+    if (!mounted) return;
+    advance(performance.now());
+    releaseKeys();
+    const st = engine.getState();
+    if (st.paused || st.gameOver) return;
+    engine.setPaused(true);
+    renderAll();
+  }
+
+  /** Slide and soft-drop while keys are held, at a rate we control. */
+  function repeatHeldKeys(dtMs) {
+    if (slideDir !== 0) {
+      slideTimer -= dtMs;
+      while (slideTimer <= 0) {
+        slideTimer += ARR_MS;
+        const moved = slideDir < 0 ? engine.moveLeft() : engine.moveRight();
+        if (!moved) break;
+      }
+    }
+    if (heldDown.size > 0) {
+      softTimer -= dtMs;
+      while (softTimer <= 0) {
+        softTimer += SOFT_DROP_MS;
+        if (!engine.softDrop()) break;
       }
     }
   }
 
   function performAction(action) {
     if (!mounted) return;
+    advance(performance.now());
 
     if (action === "restart") {
-      playSound("click");
-      highStats = readTetrisHigh(storage);
-      sessionStartBest = highStats.highScore;
-      newBestAchieved = false;
-      persistedForGameOver = false;
-      flashRows = [];
-      flashTimer = 0;
-      particles = [];
-      dropTrails = [];
-      floatingText = null;
-      boardShake = 0;
-      engine.restart();
-      renderAll();
+      startGame(engine.mode);
+      return;
+    }
+
+    if (action === "mode-marathon" || action === "mode-sprint") {
+      startGame(action.slice("mode-".length));
+      return;
+    }
+
+    if (action === "other-mode") {
+      startGame(engine.mode === "sprint" ? "marathon" : "sprint");
       return;
     }
 
     if (action === "pause") {
       const st = engine.getState();
       if (st.gameOver) return;
-      engine.togglePause();
+      if (engine.togglePause()) releaseKeys();
       playSound("click");
       renderAll();
       return;
@@ -893,6 +854,7 @@ export function mount(container, ctx = {}) {
     if (action === "left") {
       if (engine.moveLeft()) {
         playSound("move");
+        coach?.done("tetris-move");
         renderAll();
       }
       return;
@@ -901,6 +863,7 @@ export function mount(container, ctx = {}) {
     if (action === "right") {
       if (engine.moveRight()) {
         playSound("move");
+        coach?.done("tetris-move");
         renderAll();
       }
       return;
@@ -922,6 +885,7 @@ export function mount(container, ctx = {}) {
         const st = engine.getState();
         handleEngineEvents(res.events, st);
         persistIfNeeded(st, false);
+        coach?.done("tetris-drop");
         renderAll();
       }
       return;
@@ -930,6 +894,7 @@ export function mount(container, ctx = {}) {
     if (action === "rotate-cw") {
       if (engine.rotateCW()) {
         playSound("rotate");
+        coach?.done("tetris-rotate");
         renderAll();
       }
       return;
@@ -938,6 +903,7 @@ export function mount(container, ctx = {}) {
     if (action === "rotate-ccw") {
       if (engine.rotateCCW()) {
         playSound("rotate");
+        coach?.done("tetris-rotate");
         renderAll();
       }
       return;
@@ -946,6 +912,7 @@ export function mount(container, ctx = {}) {
     if (action === "hold") {
       if (engine.hold()) {
         playSound("click");
+        coach?.done("tetris-hold");
         const st = engine.getState();
         if (st.gameOver && !persistedForGameOver) {
           persistedForGameOver = true;
@@ -957,9 +924,24 @@ export function mount(container, ctx = {}) {
     }
   }
 
+  const isLeftKey = ({ code, key }) => code === "ArrowLeft" || code === "KeyA" || key === "a" || key === "A";
+  const isRightKey = ({ code, key }) => code === "ArrowRight" || code === "KeyD" || key === "d" || key === "D";
+  const isDownKey = ({ code, key }) => code === "ArrowDown" || code === "KeyS" || key === "s" || key === "S";
+
+  function onKeyUp(event) {
+    if (!mounted) return;
+    advance(performance.now());
+    for (const held of [heldLeft, heldRight, heldDown]) held.delete(event.code);
+    // Keep sliding while any key for this direction is down; otherwise hand
+    // over to the other direction if that one is still held.
+    if ((slideDir < 0 ? heldLeft : heldRight).size > 0) return;
+    slideDir = heldLeft.size > 0 ? -1 : heldRight.size > 0 ? 1 : 0;
+    slideTimer = DAS_MS;
+  }
+
   function onKeyDown(event) {
     if (!mounted) return;
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (hasSystemModifier(event)) return;
     if (isEditableTarget(event.target)) return;
 
     const code = event.code;
@@ -983,25 +965,22 @@ export function mount(container, ctx = {}) {
       event.preventDefault();
     }
 
-    if (event.repeat && (
-      code === "ArrowUp" ||
-      code === "Space" ||
-      code === "KeyX" ||
-      code === "KeyZ" ||
-      code === "KeyC" ||
-      code === "ShiftLeft" ||
-      code === "ShiftRight" ||
-      code === "KeyP" ||
-      code === "KeyR"
-    )) {
-      return;
-    }
+    if (event.repeat) return;
+    advance(performance.now());
 
-    if (code === "ArrowLeft" || code === "KeyA" || key === "a" || key === "A") {
+    if (isLeftKey(event)) {
+      heldLeft.add(code);
+      slideDir = -1;
+      slideTimer = DAS_MS;
       performAction("left");
-    } else if (code === "ArrowRight" || code === "KeyD" || key === "d" || key === "D") {
+    } else if (isRightKey(event)) {
+      heldRight.add(code);
+      slideDir = 1;
+      slideTimer = DAS_MS;
       performAction("right");
-    } else if (code === "ArrowDown" || code === "KeyS" || key === "s" || key === "S") {
+    } else if (isDownKey(event)) {
+      heldDown.add(code);
+      softTimer = SOFT_DROP_MS;
       performAction("soft-drop");
     } else if (code === "ArrowUp" || code === "KeyX" || key === "x" || key === "X") {
       performAction("rotate-cw");
@@ -1026,19 +1005,16 @@ export function mount(container, ctx = {}) {
 
   function onVisibilityChange() {
     if (!mounted) return;
-    if (document.hidden) {
-      const st = engine.getState();
-      if (!st.paused && !st.gameOver) {
-        engine.setPaused(true);
-        renderAll();
-      }
-    }
+    if (document.hidden) pauseGame();
   }
 
   const buttonListeners = [];
   root.querySelectorAll("[data-action]").forEach((btn) => {
     const action = btn.getAttribute("data-action");
-    const handler = () => performAction(action);
+    const handler = (event) => {
+      performAction(action);
+      releasePointerFocus(event);
+    };
     btn.addEventListener("click", handler);
     buttonListeners.push({ el: btn, type: "click", handler });
   });
@@ -1123,23 +1099,45 @@ export function mount(container, ctx = {}) {
   });
 
   window.addEventListener("keydown", onKeyDown, { passive: false });
+  window.addEventListener("keyup", onKeyUp);
+  window.addEventListener("blur", pauseGame);
   window.addEventListener("resize", onResize);
   window.addEventListener("pointerup", onGlobalPointerEnd);
   window.addEventListener("pointercancel", onGlobalPointerEnd);
   document.addEventListener("visibilitychange", onVisibilityChange);
 
-  function frame(now) {
-    if (!mounted) return;
-    if (lastFrameTime === 0) lastFrameTime = now;
-    const rawDt = now - lastFrameTime;
-    lastFrameTime = now;
-    const dtMs = Math.min(100, Math.max(0, rawDt));
+  /**
+   * Bring the game up to `now`. Runs every frame and before each input, so the
+   * Sprint clock covers all active time up to the exact key press. Hitstop
+   * holds the effects only, never the clock or the piece.
+   */
+  function advance(now) {
+    if (lastFrameTime === 0) return;
+    // A frame's timestamp can be slightly older than an input handled before it.
+    const rawDt = Math.max(0, now - lastFrameTime);
+    lastFrameTime += rawDt;
+    const dtMs = Math.min(100, rawDt);
 
+    const scoreBefore = engine.score;
+    engine.addElapsed(rawDt - dtMs);
+    repeatHeldKeys(dtMs);
     const tickResult = engine.tick(dtMs);
     if (tickResult.events.length > 0) {
       handleEngineEvents(tickResult.events, engine.getState());
+    } else if (engine.score !== scoreBefore) {
+      persistIfNeeded(engine.getState(), false);
     }
-    updateEffects(dtMs);
+    if (engine.paused) return;
+    const held = Math.min(hitstop, dtMs);
+    hitstop -= held;
+    updateEffects(dtMs - held);
+  }
+
+  function frame(now) {
+    if (!mounted) return;
+    if (lastFrameTime === 0) lastFrameTime = now;
+    advance(now);
+    applyShake();
     renderAll();
 
     rafId = requestAnimationFrame(frame);
@@ -1150,6 +1148,7 @@ export function mount(container, ctx = {}) {
   rafId = requestAnimationFrame(frame);
 
   return {
+    pause: pauseGame,
     unmount() {
       if (!mounted) return;
       mounted = false;
@@ -1165,6 +1164,9 @@ export function mount(container, ctx = {}) {
       activeTimers.clear();
 
       window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", pauseGame);
+      coach?.destroy();
       window.removeEventListener("resize", onResize);
       window.removeEventListener("pointerup", onGlobalPointerEnd);
       window.removeEventListener("pointercancel", onGlobalPointerEnd);

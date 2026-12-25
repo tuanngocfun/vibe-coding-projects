@@ -1,5 +1,11 @@
 import { createSound } from "./sound.js";
 import { createStorage } from "./storage.js";
+import { releasePointerFocus } from "./input.js";
+import { createSettings } from "./settings.js";
+import { createSettingsPanel } from "./settingsPanel.js";
+import { createTokens } from "./tokens.js";
+import { createToaster } from "./toast.js";
+import { formatStatsBadge, renderHubHtml } from "./hub.js";
 
 const GAME_CATALOG = [
   {
@@ -8,9 +14,9 @@ const GAME_CATALOG = [
     title: "Tetris",
     route: "/play/tetris",
     modulePath: "/games/tetris/tetrisView.js",
-    genre: "Puzzle",
-    description: "Stack falling tetrominoes, clear lines for combo multipliers, and keep your board alive as speed climbs.",
-    controls: "← → Move · ↑ Rotate · ↓ Soft · Space Drop",
+    music: "tetris",
+    description: "Stack for score, or race the clock to 40 lines.",
+    demoLabel: "Tetris playing itself on the cabinet screen",
     ctaLabel: "Play Tetris"
   },
   {
@@ -19,9 +25,9 @@ const GAME_CATALOG = [
     title: "Alien Shooter",
     route: "/play/alien-shooter",
     modulePath: "/games/alien-shooter/alienView.js",
-    genre: "Action",
-    description: "Dodge plasma volleys, blast escalating alien waves, and grab shield or rapid-fire power-ups.",
-    controls: "← → / A D Move · Space Fire · P Pause",
+    music: "alien",
+    description: "Chain kills, charge the Nova, bring down the Mothership.",
+    demoLabel: "Alien Shooter playing itself on the cabinet screen",
     ctaLabel: "Play Alien Shooter"
   },
   {
@@ -30,9 +36,9 @@ const GAME_CATALOG = [
     title: "Chess",
     route: "/play/chess",
     modulePath: "/games/chess/chessView.js",
-    genre: "Strategy",
-    description: "Master the 8×8 board with castling, en passant, promotion, move hints, and AI or local 2-player modes.",
-    controls: "Click or Tap Piece → Target Square",
+    music: "chess",
+    description: "Four AI levels, or two players at one board.",
+    demoLabel: "Morphy's 1858 Opera Game replaying on the cabinet screen",
     ctaLabel: "Play Chess"
   }
 ];
@@ -55,188 +61,11 @@ const ICON_SOUND_OFF = `
   </svg>
 `;
 
-const BRAND_SVG = `
-  <svg width="26" height="26" viewBox="0 0 26 26" fill="none" aria-hidden="true">
-    <rect x="2" y="2" width="10" height="10" rx="2.5" fill="#22d3ee" />
-    <rect x="14" y="2" width="10" height="10" rx="2.5" fill="#a855f7" />
-    <rect x="8" y="14" width="10" height="10" rx="2.5" fill="#f59e0b" />
-    <circle cx="19" cy="19" r="3" fill="#10b981" />
+const ICON_SETTINGS = `
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+    <path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.6" /><circle cx="8" cy="17" r="2.6" />
   </svg>
 `;
-
-function renderGameArtwork(id) {
-  if (id === "tetris") {
-    return `
-      <svg viewBox="0 0 280 156" role="img" aria-label="Tetris blocks artwork">
-        <defs>
-          <linearGradient id="t-bg" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#0b1f33" />
-            <stop offset="100%" stop-color="#07101f" />
-          </linearGradient>
-          <filter id="t-glow" x="-20%" y="-20%" width="140%" height="140%">
-            <feGaussianBlur stdDeviation="3" result="blur" />
-            <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
-          </filter>
-        </defs>
-        <rect x="64" y="8" width="152" height="140" rx="10" fill="url(#t-bg)" stroke="rgba(34,211,238,0.45)" stroke-width="1.5" />
-        <g stroke="rgba(34,211,238,0.12)" stroke-width="1">
-          <line x1="88" y1="12" x2="88" y2="144" /><line x1="112" y1="12" x2="112" y2="144" />
-          <line x1="136" y1="12" x2="136" y2="144" /><line x1="160" y1="12" x2="160" y2="144" />
-          <line x1="184" y1="12" x2="184" y2="144" />
-          <line x1="68" y1="32" x2="212" y2="32" /><line x1="68" y1="56" x2="212" y2="56" />
-          <line x1="68" y1="80" x2="212" y2="80" /><line x1="68" y1="104" x2="212" y2="104" />
-          <line x1="68" y1="128" x2="212" y2="128" />
-        </g>
-        <!-- Falling T-piece (cyan highlight) -->
-        <g filter="url(#t-glow)">
-          <rect x="114" y="22" width="20" height="20" rx="3" fill="#22d3ee" stroke="#cffafe" stroke-width="1.2" />
-          <rect x="90" y="46" width="20" height="20" rx="3" fill="#22d3ee" stroke="#cffafe" stroke-width="1.2" />
-          <rect x="114" y="46" width="20" height="20" rx="3" fill="#22d3ee" stroke="#cffafe" stroke-width="1.2" />
-          <rect x="138" y="46" width="20" height="20" rx="3" fill="#22d3ee" stroke="#cffafe" stroke-width="1.2" />
-        </g>
-        <!-- Ghost outline -->
-        <g fill="none" stroke="rgba(34,211,238,0.45)" stroke-dasharray="3 2" stroke-width="1.2">
-          <rect x="114" y="82" width="20" height="20" rx="3" />
-          <rect x="90" y="106" width="20" height="20" rx="3" />
-          <rect x="114" y="106" width="20" height="20" rx="3" />
-          <rect x="138" y="106" width="20" height="20" rx="3" />
-        </g>
-        <!-- Settled blocks -->
-        <rect x="66" y="124" width="20" height="20" rx="3" fill="#0ea5e9" stroke="#bae6fd" stroke-width="1" />
-        <rect x="90" y="124" width="20" height="20" rx="3" fill="#0ea5e9" stroke="#bae6fd" stroke-width="1" />
-        <rect x="114" y="124" width="20" height="20" rx="3" fill="#38bdf8" stroke="#e0f2fe" stroke-width="1" />
-        <rect x="138" y="124" width="20" height="20" rx="3" fill="#2dd4bf" stroke="#ccfbf1" stroke-width="1" />
-        <rect x="162" y="124" width="20" height="20" rx="3" fill="#2dd4bf" stroke="#ccfbf1" stroke-width="1" />
-        <rect x="186" y="124" width="20" height="20" rx="3" fill="#0284c7" stroke="#bae6fd" stroke-width="1" />
-        <rect x="162" y="100" width="20" height="20" rx="3" fill="#06b6d4" stroke="#cffafe" stroke-width="1" />
-        <rect x="186" y="100" width="20" height="20" rx="3" fill="#0284c7" stroke="#bae6fd" stroke-width="1" />
-        <rect x="186" y="76" width="20" height="20" rx="3" fill="#0891b2" stroke="#a5f3fc" stroke-width="1" />
-      </svg>
-    `;
-  }
-
-  if (id === "alien-shooter") {
-    return `
-      <svg viewBox="0 0 280 156" role="img" aria-label="Alien Shooter spacecraft artwork">
-        <defs>
-          <radialGradient id="a-neb" cx="50%" cy="35%" r="60%">
-            <stop offset="0%" stop-color="rgba(168,85,247,0.34)" />
-            <stop offset="100%" stop-color="rgba(16,185,129,0)" />
-          </radialGradient>
-          <filter id="a-glow" x="-30%" y="-30%" width="160%" height="160%">
-            <feGaussianBlur stdDeviation="2.8" result="b" />
-            <feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
-          </filter>
-        </defs>
-        <rect x="14" y="8" width="252" height="140" rx="12" fill="#090717" stroke="rgba(168,85,247,0.45)" stroke-width="1.5" />
-        <rect x="14" y="8" width="252" height="140" rx="12" fill="url(#a-neb)" />
-        <!-- Stars -->
-        <g fill="#e2e8f0" opacity="0.75">
-          <circle cx="42" cy="28" r="1.4" /><circle cx="84" cy="18" r="1" /><circle cx="212" cy="24" r="1.5" />
-          <circle cx="242" cy="56" r="1.1" /><circle cx="34" cy="96" r="1.2" /><circle cx="232" cy="116" r="1.4" />
-          <circle cx="62" cy="126" r="1" /><circle cx="196" cy="130" r="1" />
-        </g>
-        <!-- Alien fleet -->
-        <g filter="url(#a-glow)">
-          <!-- Left alien -->
-          <path d="M74 36h20v12h-4v6h-4v-6h-4v6h-4v-6h-4z" fill="#a855f7" />
-          <rect x="78" y="40" width="4" height="4" fill="#090717" />
-          <rect x="86" y="40" width="4" height="4" fill="#090717" />
-          <!-- Center commander alien -->
-          <path d="M124 24h32l6 10-4 12h-8v6h-6v-6h-8v6h-6v-6h-8l-4-12z" fill="#c084fc" stroke="#f3e8ff" stroke-width="1" />
-          <rect x="131" y="34" width="6" height="5" rx="1" fill="#10b981" />
-          <rect x="143" y="34" width="6" height="5" rx="1" fill="#10b981" />
-          <!-- Right alien -->
-          <path d="M186 36h20v12h-4v6h-4v-6h-4v6h-4v-6h-4z" fill="#a855f7" />
-          <rect x="190" y="40" width="4" height="4" fill="#090717" />
-          <rect x="198" y="40" width="4" height="4" fill="#090717" />
-        </g>
-        <!-- Laser beams -->
-        <g filter="url(#a-glow)">
-          <rect x="138" y="64" width="4" height="22" rx="2" fill="#34d399" />
-          <rect x="128" y="84" width="3" height="14" rx="1.5" fill="#10b981" opacity="0.85" />
-          <rect x="149" y="84" width="3" height="14" rx="1.5" fill="#10b981" opacity="0.85" />
-        </g>
-        <!-- Enemy bolt -->
-        <circle cx="96" cy="78" r="3.5" fill="#f472b6" filter="url(#a-glow)" />
-        <!-- Player ship -->
-        <g filter="url(#a-glow)">
-          <polygon points="140,104 162,134 146,128 140,136 134,128 118,134" fill="#10b981" stroke="#d1fae5" stroke-width="1.2" />
-          <polygon points="140,111 146,124 134,124" fill="#a7f3d0" />
-          <rect x="137" y="135" width="6" height="8" rx="3" fill="#a855f7" />
-        </g>
-      </svg>
-    `;
-  }
-
-  // Chess artwork
-  return `
-    <svg viewBox="0 0 280 156" role="img" aria-label="Chess board and crown pieces artwork">
-      <defs>
-        <linearGradient id="c-gold" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stop-color="#fde68a" />
-          <stop offset="55%" stop-color="#f59e0b" />
-          <stop offset="100%" stop-color="#b45309" />
-        </linearGradient>
-      </defs>
-      <!-- Mini board -->
-      <g transform="translate(56, 12)">
-        <rect x="0" y="0" width="168" height="132" rx="10" fill="#1f1710" stroke="rgba(245,158,11,0.55)" stroke-width="1.8" />
-        <g transform="translate(10, 10)">
-          <!-- Row 0 -->
-          <rect x="0" y="0" width="37" height="28" fill="#f5f0e1" />
-          <rect x="37" y="0" width="37" height="28" fill="#3a2d21" />
-          <rect x="74" y="0" width="37" height="28" fill="#f5f0e1" />
-          <rect x="111" y="0" width="37" height="28" fill="#3a2d21" />
-          <!-- Row 1 -->
-          <rect x="0" y="28" width="37" height="28" fill="#3a2d21" />
-          <rect x="37" y="28" width="37" height="28" fill="#f5f0e1" />
-          <rect x="74" y="28" width="37" height="28" fill="#3a2d21" />
-          <rect x="111" y="28" width="37" height="28" fill="#f5f0e1" />
-          <!-- Row 2 -->
-          <rect x="0" y="56" width="37" height="28" fill="#f5f0e1" />
-          <rect x="37" y="56" width="37" height="28" fill="#3a2d21" />
-          <rect x="74" y="56" width="37" height="28" fill="rgba(245,158,11,0.45)" />
-          <rect x="111" y="56" width="37" height="28" fill="#3a2d21" />
-          <!-- Row 3 -->
-          <rect x="0" y="84" width="37" height="28" fill="#3a2d21" />
-          <rect x="37" y="84" width="37" height="28" fill="#f5f0e1" />
-          <rect x="74" y="84" width="37" height="28" fill="#3a2d21" />
-          <rect x="111" y="84" width="37" height="28" fill="#f5f0e1" />
-          <!-- Highlight target dot -->
-          <circle cx="92.5" cy="70" r="5" fill="#fde68a" opacity="0.9" />
-          <!-- Gold King silhouette -->
-          <g transform="translate(55.5, 42)" fill="url(#c-gold)" stroke="#2b1a06" stroke-width="1.4" stroke-linejoin="round">
-            <rect x="-2" y="-29" width="4" height="10" rx="1" />
-            <rect x="-6" y="-25" width="12" height="3.5" rx="1" />
-            <path d="M-12 -14 C-12 -22 12 -22 12 -14 L9 2 L-9 2 Z" />
-            <rect x="-12" y="2" width="24" height="6" rx="2" />
-            <rect x="-14" y="9" width="28" height="4.5" rx="2" />
-          </g>
-          <!-- Ivory Queen silhouette -->
-          <g transform="translate(129.5, 72)" fill="#f5f0e1" stroke="#3a2d21" stroke-width="1.3" stroke-linejoin="round">
-            <circle cx="-11" cy="-21" r="2.6" />
-            <circle cx="0" cy="-25" r="2.8" />
-            <circle cx="11" cy="-21" r="2.6" />
-            <path d="M-11 -18 L-6 -7 L0 -22 L6 -7 L11 -18 L9 4 L-9 4 Z" />
-            <rect x="-11" y="4" width="22" height="5" rx="2" />
-          </g>
-        </g>
-      </g>
-    </svg>
-  `;
-}
-
-function formatStatsBadge(id, stats) {
-  if (id === "tetris") {
-    return `Best <strong>${stats.tetris.highScore.toLocaleString()}</strong> · ${stats.tetris.bestLines} lines`;
-  }
-  if (id === "alien-shooter") {
-    return `Best <strong>${stats.alien.highScore.toLocaleString()}</strong> · W${stats.alien.bestWave}`;
-  }
-  const { wins, draws, losses } = stats.chess;
-  return `<strong>${wins}W</strong> / ${draws}D / ${losses}L`;
-}
 
 function getGameIdFromPath(pathname) {
   const match = pathname.match(/^\/play\/([^/?#]+)\/?$/);
@@ -254,13 +83,40 @@ function createApp() {
   const root = document.getElementById("app");
   if (!root) return;
 
-  const sound = createSound();
+  const settings = createSettings();
+  const sound = createSound({ settings });
   const storage = createStorage();
+  const toaster = createToaster();
+  const tokens = createTokens({
+    onAward(token) {
+      sound.play("token");
+      toaster.showToken(token);
+    }
+  });
+  const settingsPanel = createSettingsPanel({
+    settings,
+    sound,
+    onOpen: () => activeModule?.pause?.()
+  });
+
+  function applyDisplaySettings() {
+    document.documentElement.classList.toggle("no-motion", settings.get("reduceMotion"));
+    document.documentElement.classList.toggle("no-scanlines", !settings.get("scanlines"));
+  }
+  applyDisplaySettings();
+  let stillDemos = settings.get("reduceMotion");
+  settings.subscribe(() => {
+    applyDisplaySettings();
+    if (settings.get("reduceMotion") === stillDemos) return;
+    stillDemos = settings.get("reduceMotion");
+    if (screen === "hub") startAttract();
+  });
 
   let screen = "hub";
   let activeGameId = null;
   let activeModule = null;
   let navToken = 0;
+  let stopAttract = null;
   const moduleRetryVersions = new Map();
 
   function renderMuteButtonContent() {
@@ -268,11 +124,47 @@ function createApp() {
     return `${muted ? ICON_SOUND_OFF : ICON_SOUND_ON}<span class="mute-label">${muted ? "Muted" : "Sound On"}</span>`;
   }
 
+  function renderMuteButton() {
+    return `<button type="button" class="bar-btn mute-btn" data-action="toggle-mute" aria-pressed="${sound.isMuted()}" aria-label="${sound.isMuted() ? "Unmute sound" : "Mute sound"}">${renderMuteButtonContent()}</button>`;
+  }
+
+  function renderSettingsButton() {
+    return `<button type="button" class="bar-btn" data-action="open-settings" aria-haspopup="dialog" aria-label="Settings">${ICON_SETTINGS}<span class="settings-label">Settings</span></button>`;
+  }
+
+  function bindBarButtons() {
+    root.querySelector('[data-action="toggle-mute"]')?.addEventListener("click", (event) => {
+      const nextMuted = sound.toggleMute();
+      syncMuteButtons();
+      if (!nextMuted) sound.play("click");
+      // Otherwise Space would toggle mute instead of reaching the game.
+      releasePointerFocus(event);
+    });
+    root.querySelector('[data-action="open-settings"]')?.addEventListener("click", (event) => {
+      sound.play("click");
+      settingsPanel.open(event);
+    });
+  }
+
+  /** The demos are decoration: if they cannot load, the hub still works. */
+  async function startAttract() {
+    stopAttract?.();
+    stopAttract = null;
+    const token = navToken;
+    try {
+      const { runAttract } = await import("./attract.js");
+      if (token !== navToken || screen !== "hub" || stopAttract) return;
+      stopAttract = runAttract(root, { still: settings.get("reduceMotion") });
+    } catch {
+      // Screens stay dark.
+    }
+  }
+
   function syncMuteButtons() {
     const muted = sound.isMuted();
     root.querySelectorAll('[data-action="toggle-mute"]').forEach((btn) => {
       btn.setAttribute("aria-pressed", String(muted));
-      btn.setAttribute("aria-label", muted ? "Unmute sound effects" : "Mute sound effects");
+      btn.setAttribute("aria-label", muted ? "Unmute sound" : "Mute sound");
       btn.innerHTML = renderMuteButtonContent();
     });
   }
@@ -287,7 +179,11 @@ function createApp() {
     }
   }
 
-  function unmountActiveGame() {
+  function leaveCurrentScreen() {
+    stopAttract?.();
+    stopAttract = null;
+    settingsPanel.close();
+    sound.stopMusic();
     if (activeModule && typeof activeModule.unmount === "function") {
       try {
         activeModule.unmount();
@@ -303,64 +199,14 @@ function createApp() {
     screen = "hub";
     activeGameId = null;
 
-    const cardsHtml = GAME_CATALOG.map((game) => `
-      <article class="game-card" data-game="${game.id}">
-        <div class="card-art">
-          ${renderGameArtwork(game.id)}
-          <span class="card-key-badge" aria-hidden="true">Key ${game.key}</span>
-        </div>
-        <div class="card-body">
-          <div class="card-top-row">
-            <span class="genre-pill">${game.genre}</span>
-            <span class="stats-badge" data-stats-for="${game.id}">${formatStatsBadge(game.id, stats)}</span>
-          </div>
-          <h2 class="card-title">${game.title}</h2>
-          <p class="card-desc">${game.description}</p>
-          <p class="card-controls"><span>Controls</span>${game.controls}</p>
-          <button type="button" class="launch-btn" data-launch="${game.id}">
-            ${game.ctaLabel} <span aria-hidden="true">→</span>
-          </button>
-        </div>
-      </article>
-    `).join("");
-
-    root.innerHTML = `
-      <section class="hub-screen" data-screen="hub" aria-label="Arcade Trio game hub">
-        <header class="hub-header">
-          <div class="hub-brand">
-            <div class="brand-mark">${BRAND_SVG}</div>
-            <div class="hub-title-group">
-              <h1 class="hub-title">Arcade Trio</h1>
-              <p class="hub-tagline">Three timeless classics. Zero clutter. Instant play.</p>
-            </div>
-          </div>
-          <div class="hub-header-actions">
-            <button type="button" class="mute-btn" data-action="toggle-mute" aria-pressed="${sound.isMuted()}" aria-label="${sound.isMuted() ? "Unmute sound effects" : "Mute sound effects"}">
-              ${renderMuteButtonContent()}
-            </button>
-          </div>
-        </header>
-
-        <div class="hub-intro">
-          <p>Choose your game below. Progress and high scores are saved automatically in your browser.</p>
-          <span class="hub-shortcut-hint">
-            Quick launch:
-            <kbd class="kbd-chip">1</kbd> Tetris
-            <kbd class="kbd-chip">2</kbd> Alien Shooter
-            <kbd class="kbd-chip">3</kbd> Chess
-          </span>
-        </div>
-
-        <div class="games-grid">
-          ${cardsHtml}
-        </div>
-
-        <footer class="hub-footer">
-          <span>Arcade Trio · Built for Cloudflare Workers</span>
-          <span>Web Audio Synth SFX · Local High Scores</span>
-        </footer>
-      </section>
-    `;
+    root.innerHTML = renderHubHtml({
+      games: GAME_CATALOG,
+      stats,
+      tokens,
+      muteButton: renderMuteButton(),
+      settingsButton: renderSettingsButton()
+    });
+    startAttract();
 
     root.querySelectorAll("[data-launch]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -370,13 +216,7 @@ function createApp() {
       });
     });
 
-    root.querySelectorAll('[data-action="toggle-mute"]').forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const nextMuted = sound.toggleMute();
-        syncMuteButtons();
-        if (!nextMuted) sound.play("click");
-      });
-    });
+    bindBarButtons();
   }
 
   function renderGameShell(game) {
@@ -399,15 +239,13 @@ function createApp() {
       <section class="game-screen" data-screen="game" data-active-game="${game.id}" aria-label="${game.title} game view">
         <header class="game-topbar">
           <div class="topbar-left">
-            <button type="button" class="back-hub-btn" data-action="back-hub">← Back to Hub</button>
+            <button type="button" class="back-hub-btn" data-action="back-hub"><span aria-hidden="true">←</span> Arcade</button>
           </div>
           <nav class="switcher-nav" aria-label="Switch game">
             ${pillsHtml}
           </nav>
           <div class="topbar-right">
-            <button type="button" class="mute-btn" data-action="toggle-mute" aria-pressed="${sound.isMuted()}" aria-label="${sound.isMuted() ? "Unmute sound effects" : "Mute sound effects"}">
-              ${renderMuteButtonContent()}
-            </button>
+            ${renderMuteButton()}${renderSettingsButton()}
           </div>
         </header>
         <main class="game-stage" data-game-container>
@@ -433,13 +271,7 @@ function createApp() {
       });
     });
 
-    root.querySelectorAll('[data-action="toggle-mute"]').forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const nextMuted = sound.toggleMute();
-        syncMuteButtons();
-        if (!nextMuted) sound.play("click");
-      });
-    });
+    bindBarButtons();
   }
 
   function renderGameError(container, game, err) {
@@ -473,7 +305,7 @@ function createApp() {
 
   function goToHub({ pushState = false } = {}) {
     navToken += 1;
-    unmountActiveGame();
+    leaveCurrentScreen();
     if (pushState && window.location.pathname !== "/") {
       window.history.pushState({ screen: "hub" }, "", "/");
     }
@@ -489,7 +321,7 @@ function createApp() {
     }
 
     const token = ++navToken;
-    unmountActiveGame();
+    leaveCurrentScreen();
 
     if (pushState && window.location.pathname !== game.route) {
       window.history.pushState({ screen: "game", gameId: game.id }, "", game.route);
@@ -516,11 +348,16 @@ function createApp() {
       const ctx = {
         sound,
         storage,
+        settings,
+        tokens,
         onStatsChange() {
           updateHubStatsBadges();
         }
       };
       activeModule = mod.mount(container, ctx) ?? null;
+      // Settings may have been opened while the game was still loading.
+      if (settingsPanel.isOpen()) activeModule?.pause?.();
+      sound.startMusic(game.music);
     } catch (err) {
       if (token !== navToken) return;
       moduleRetryVersions.set(game.id, retryVersion + 1);
@@ -542,6 +379,11 @@ function createApp() {
     sound.play("click");
     openGame(game.id, { pushState: true });
   });
+
+  // Deep links start without a gesture; the first one switches the audio on.
+  for (const type of ["pointerdown", "keydown"]) {
+    window.addEventListener(type, () => sound.unlock(), { capture: true, passive: true });
+  }
 
   window.addEventListener("popstate", () => {
     const routeGameId = getGameIdFromPath(window.location.pathname);

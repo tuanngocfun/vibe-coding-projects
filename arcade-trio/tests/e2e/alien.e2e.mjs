@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spyAlien } from "./engine-spy.mjs";
 
 const DESKTOP_VIEWPORT = { width: 1280, height: 800 };
 const MOBILE_PORTRAIT = { width: 390, height: 844, hasTouch: true, isMobile: true };
@@ -259,4 +260,36 @@ export async function runAlienE2E({ browser, baseUrl, runWithErrorGuards }) {
       await assertNoHorizontalOverflow(page, "Alien Shooter mobile landscape 844x390");
     }
   );
+
+  await runWithErrorGuards("Alien Shooter saves a best score earned by the Nova alone", {
+    viewport: { width: 1280, height: 800 }
+  }, async (page) => {
+    const savedBest = () => page.evaluate(() => JSON.parse(localStorage.getItem("arcade-trio:stats:v1") ?? "{}").alien?.highScore ?? 0);
+    for (const leave of ["restart", "next frame", "hub"]) {
+      await page.goto(`${baseUrl}/play/alien-shooter`, { waitUntil: "networkidle" });
+      await page.evaluate(() => localStorage.clear());
+      await page.reload({ waitUntil: "networkidle" });
+      await page.locator('[data-testid="alien-canvas"]').waitFor({ state: "visible" });
+      await spyAlien(page, ["update"]);
+      await page.waitForFunction(() => Boolean(window.__engine));
+      const score = await page.evaluate((how) => {
+        const engine = window.__engine;
+        const press = (code) => window.dispatchEvent(new KeyboardEvent("keydown", { code }));
+        // One tough enemy keeps the wave going, so no clear bonus is added.
+        engine.enemies.length = 1;
+        engine.enemies[0].hp = 999;
+        engine._fireEnemyBullet({ x: 60, y: 60, height: 20, type: "striker" });
+        engine.novaCharge = 1;
+        press("KeyE");
+        const gained = engine.score;
+        // Leave before the next frame has had a chance to process events.
+        if (how === "restart") press("KeyR");
+        if (how === "hub") document.querySelector('[data-action="back-hub"]').click();
+        return gained;
+      }, leave);
+      assert.ok(score > 0, "Clearing bullets must score");
+      await page.waitForTimeout(80);
+      assert.equal(await savedBest(), score, `Best score must survive: ${leave}`);
+    }
+  });
 }

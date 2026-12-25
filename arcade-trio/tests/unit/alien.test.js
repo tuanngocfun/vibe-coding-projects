@@ -13,7 +13,13 @@ import {
   MAX_DT,
   MAX_SUBSTEP,
   BULLET_SPEED,
-  sweptCirclesOverlap
+  sweptCirclesOverlap,
+  CHAIN_STEP,
+  CHAIN_WINDOW,
+  FLAWLESS_BONUS,
+  HUNTER_AIM,
+  HUNTER_LOCK,
+  NOVA_BULLET_SCORE
 } from "../../public/games/alien-shooter/alienEngine.js";
 
 function makeSeededRng(seed = 42) {
@@ -547,4 +553,132 @@ test("regression: scout screen-wrap updates x/prevX immediately with no phantom 
   engine.update(0.008);
   assert.equal(engine.score, 0, "No phantom horizontal swept kill after screen-wrap");
   assert.equal(engine.enemies.length, 1);
+});
+
+function killScouts(engine, count) {
+  for (let i = 0; i < count; i += 1) {
+    const enemy = engine.spawnEnemy("scout", { x: 100, y: 100 });
+    engine._damageEnemy(enemy, 99);
+    engine.enemies.splice(engine.enemies.indexOf(enemy), 1);
+  }
+}
+
+test("kill chain raises the multiplier every five links, then expires or breaks on a hit", () => {
+  const engine = new AlienEngine({ rng: () => 0.99 });
+  killScouts(engine, CHAIN_STEP - 1);
+  assert.equal(engine.score, 400);
+  killScouts(engine, 1);
+  assert.equal(engine.score, 550, "the fifth link pays 1.5x");
+  assert.equal(engine.getState().chainMultiplier, 1.5);
+
+  engine.enemies = [engine.spawnEnemy("scout", { x: 60, y: -400, vy: 0 })];
+  stepFrames(engine, Math.ceil(CHAIN_WINDOW * 60) + 2);
+  assert.equal(engine.chain, 0, "chain expires");
+
+  killScouts(engine, 7);
+  engine.player.invulnTimer = 0;
+  engine._damagePlayer();
+  assert.equal(engine.chain, 0, "a hit breaks the chain");
+  assert.equal(engine.bestChain, 7);
+});
+
+test("Nova needs a full charge, clears bullets for points and cannot recharge itself", () => {
+  const engine = new AlienEngine({ rng: () => 0.99 });
+  assert.equal(engine.fireNova(), false);
+  engine.novaCharge = 1;
+  engine.enemies = [];
+  const visible = engine.spawnEnemy("striker", { x: 200, y: 120, hp: 4 });
+  const offscreen = engine.spawnEnemy("scout", { x: 200, y: -200 });
+  engine._fireEnemyBullet(visible);
+  engine._fireEnemyBullet(visible);
+  const before = engine.score;
+  assert.equal(engine.fireNova(), true);
+  assert.equal(engine.enemyBullets.length, 0);
+  assert.deepEqual(engine.enemies, [offscreen], "off-screen enemies survive");
+  assert.equal(engine.score, before + 2 * NOVA_BULLET_SCORE + visible.score);
+  assert.equal(engine.novaCharge, 0);
+  assert.equal(engine.fireNova(), false);
+});
+
+test("hunters telegraph before diving, attack one at a time and freeze their aim", () => {
+  const engine = new AlienEngine({ rng: () => 0.99 });
+  engine.enemies = [];
+  const options = { y: 84, targetY: 84, modeTimer: 0.01 };
+  const first = engine.spawnEnemy("hunter", { ...options, x: 120, baseX: 120 });
+  const second = engine.spawnEnemy("hunter", { ...options, x: 360, baseX: 360 });
+  first.entering = false;
+  second.entering = false;
+  engine.player.invulnTimer = 99;
+
+  stepFrames(engine, 3);
+  assert.deepEqual([first.mode, second.mode], ["aim", "hover"]);
+  assert.equal(engine.drainEvents().filter((event) => event.type === "lock_on").length, 1);
+
+  stepFrames(engine, Math.ceil((HUNTER_AIM - HUNTER_LOCK) * 60) + 2);
+  const lockedX = first.aimX;
+  engine.player.x = 40;
+  stepFrames(engine, 6);
+  assert.equal(first.mode, "aim");
+  assert.equal(first.aimX, lockedX, "moving during the lock must dodge the dive");
+
+  stepFrames(engine, Math.ceil(HUNTER_LOCK * 60));
+  assert.equal(first.mode, "dive");
+  assert.equal(second.mode, "hover", "the second hunter waits its turn");
+});
+
+test("a wave cleared without losing a life pays the flawless bonus", () => {
+  for (const hits of [0, 1]) {
+    const engine = new AlienEngine({ rng: () => 0.99 });
+    engine.waveHits = hits;
+    engine.enemies = [];
+    engine.update(1 / 60);
+    assert.equal(engine.score, hits === 0 ? FLAWLESS_BONUS : 0);
+    const clear = engine.drainEvents().find((event) => event.type === "wave_clear");
+    assert.equal(clear.flawless, hits === 0);
+    assert.equal(engine.waveHits, 0, "the next wave starts clean");
+  }
+});
+
+test("boss volleys cycle through three patterns and the curtain leaves a gap", () => {
+  const engine = new AlienEngine({ rng: () => 0.99 });
+  const boss = engine.spawnEnemy("boss", { wave: 3, x: 240, y: 112 });
+  const counts = [];
+  for (let i = 0; i < 3; i += 1) {
+    engine.enemyBullets = [];
+    engine._fireBossVolley(boss, false);
+    counts.push(engine.enemyBullets.length);
+  }
+  assert.deepEqual(counts, [3, 3, 9]);
+  const angles = engine.enemyBullets.map((bullet) => Math.atan2(bullet.vx, bullet.vy));
+  const widest = Math.max(...angles.slice(1).map((angle, i) => angle - angles[i]));
+  assert.ok(widest > 0.55, `gap of ${widest.toFixed(2)} rad is wide enough to fly through`);
+});
+
+test("enemy bullets are removed above the screen as well as below it", () => {
+  const engine = new AlienEngine({ rng: () => 0.5 });
+  engine.enemies = [];
+  const bullet = (y, vy) => ({ x: 240, y, vx: 0, vy, radius: 4 });
+  engine.enemyBullets = [bullet(10, -300)];
+  for (let i = 0; i < 60; i += 1) engine._updateBullets(1 / 60);
+  assert.equal(engine.enemyBullets.length, 0, "an upward shot must not fly forever");
+
+  engine.enemyBullets = [bullet(-40, 300)];
+  engine._updateBullets(1 / 60);
+  assert.equal(engine.enemyBullets.length, 1, "a shot still on its way in must survive");
+});
+
+test("kills made by the Nova neither charge nor announce the next one", () => {
+  const engine = new AlienEngine({ rng: () => 0.5 });
+  engine.spawnWave(7);
+  for (const enemy of engine.enemies) {
+    enemy.y = 100;
+    enemy.hp = 1;
+  }
+  engine.novaCharge = 1;
+  engine.drainEvents();
+  assert.equal(engine.fireNova(), true);
+  const events = engine.drainEvents().map((event) => event.type);
+  assert.ok(events.filter((type) => type === "explosion").length >= 5, "the blast must kill the wave");
+  assert.equal(events.includes("nova_ready"), false);
+  assert.equal(engine.novaCharge, 0);
 });

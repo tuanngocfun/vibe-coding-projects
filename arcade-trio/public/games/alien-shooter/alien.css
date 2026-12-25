@@ -1,612 +1,389 @@
+/* Alien Shooter: strictly scoped under .alien-view */
+
 .alien-view {
   width: 100%;
-  max-width: 820px;
-  margin: 0 auto;
-  color: var(--text-primary, #f1f5f9);
-  font-family: var(--font-sans, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+  max-width: 900px;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
-.alien-view *,
-.alien-view *::before,
-.alien-view *::after {
-  box-sizing: border-box;
+.alien-view [hidden] {
+  display: none !important;
 }
 
 .alien-view .alien-layout {
   display: grid;
-  grid-template-columns: minmax(0, auto) 256px;
-  grid-template-areas:
-    "hud sidebar"
-    "stage sidebar";
-  gap: 12px 18px;
+  grid-template-columns: 150px auto 170px;
+  gap: 20px;
   align-items: start;
   justify-content: center;
-  width: 100%;
 }
 
-/* ==================== HUD STRIP ==================== */
-.alien-view .alien-hud-bar {
-  grid-area: hud;
+.alien-view .alien-stats {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-  width: 100%;
-}
-
-.alien-view .alien-stat {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  padding: 8px 10px;
-  border-radius: 12px;
-  background: linear-gradient(180deg, rgba(19, 14, 42, 0.9), rgba(10, 14, 28, 0.92));
-  border: 1px solid rgba(168, 85, 247, 0.28);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-  min-width: 0;
+  gap: 14px;
+  padding-top: 6px;
 }
 
 .alien-view .alien-stat-label {
-  font-size: 0.65rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: #94a3b8;
-  line-height: 1;
+  display: block;
+  color: var(--ink-soft);
+  font-size: 0.95rem;
+  line-height: 1.2;
 }
 
 .alien-view .alien-stat-value {
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  font-size: 1.08rem;
-  font-weight: 800;
-  color: #f8fafc;
-  line-height: 1.2;
+  display: block;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.15;
   font-variant-numeric: tabular-nums;
 }
 
-.alien-view .alien-stat-value.is-best {
-  color: #34d399;
+.alien-view .is-score .alien-stat-value {
+  color: var(--amber);
+  font-size: 1.95rem;
 }
 
-.alien-view .alien-stat-lives-wrap {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.alien-view .alien-life-pips {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-}
-
-.alien-view .alien-life-pip {
-  width: 7px;
-  height: 10px;
-  clip-path: polygon(50% 0%, 100% 100%, 50% 78%, 0% 100%);
-  background: rgba(100, 116, 139, 0.35);
-  transition: background 0.18s ease, box-shadow 0.18s ease;
-}
-
-.alien-view .alien-life-pip.is-full {
-  background: linear-gradient(180deg, #34d399, #a855f7);
-  box-shadow: 0 0 6px rgba(52, 211, 153, 0.65);
-}
-
-/* ==================== CANVAS STAGE ==================== */
-.alien-view .alien-stage-column {
-  grid-area: stage;
+.alien-view .alien-lives {
   display: flex;
-  justify-content: center;
-  width: 100%;
-  min-width: 0;
+  gap: 5px;
+  min-height: 26px;
+  align-items: center;
+}
+
+.alien-view .alien-life {
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: var(--edge-strong);
+  stroke-width: 1.6;
+}
+
+.alien-view .alien-life.is-full {
+  fill: #efe6d2;
+  stroke: #6fe0ea;
 }
 
 .alien-view .alien-canvas-frame {
   position: relative;
-  width: min(100%, calc((100dvh - 186px) * 0.75), 480px);
-  aspect-ratio: 3 / 4;
-  border-radius: 18px;
-  overflow: hidden;
-  border: 1.5px solid rgba(168, 85, 247, 0.48);
-  background: #050712;
+  padding: 10px;
+  border-radius: 8px;
+  background: #a83a20;
   box-shadow:
-    0 22px 54px rgba(0, 0, 0, 0.56),
-    0 0 0 1px rgba(16, 185, 129, 0.14),
-    0 0 36px rgba(168, 85, 247, 0.18);
+    inset 0 2px 0 rgba(255, 255, 255, 0.24),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.4),
+    0 14px 30px rgba(0, 0, 0, 0.5);
 }
 
 .alien-view .alien-canvas {
   display: block;
-  width: 100%;
-  height: 100%;
+  width: min(calc(100vw - 420px), calc((100dvh - 118px) * 0.75), 540px);
+  aspect-ratio: 3 / 4;
+  background: #070d1b;
   touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
   cursor: crosshair;
 }
 
-/* ==================== OVERLAYS ==================== */
-.alien-view .alien-overlay {
+.alien-view .alien-canvas-frame::after {
+  content: "";
   position: absolute;
-  inset: 0;
-  z-index: 4;
-  display: grid;
-  place-items: center;
-  padding: 18px;
-  background: rgba(5, 7, 18, 0.76);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  inset: 10px;
+  pointer-events: none;
+  background: repeating-linear-gradient(rgba(0, 0, 0, 0.12) 0 1px, transparent 1px 3px);
 }
 
-.alien-view .alien-overlay[hidden] {
+.no-scanlines .alien-view .alien-canvas-frame::after {
   display: none;
+}
+
+/* Active power-ups drain in the corner, away from the flight lanes. */
+.alien-view .alien-chips {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  display: grid;
+  gap: 5px;
+  pointer-events: none;
+}
+
+.alien-view .alien-chip {
+  position: relative;
+  overflow: hidden;
+  padding: 2px 9px 5px;
+  border-radius: 3px;
+  background: rgba(7, 13, 27, 0.8);
+  color: #d9f7fa;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: right;
+}
+
+.alien-view .alien-chip i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: #6fe0ea;
+  transform-origin: right;
+}
+
+.alien-view .alien-overlay {
+  position: absolute;
+  z-index: 10;
+  inset: 10px;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(6, 10, 20, 0.82);
+}
+
+.alien-view .coach {
+  bottom: 6px;
+}
+
+.alien-view .alien-overlay:not([hidden]) ~ .coach {
+  opacity: 0;
 }
 
 .alien-view .alien-overlay-card {
   width: 100%;
-  max-width: 300px;
-  padding: 24px 20px;
-  border-radius: 18px;
-  background: linear-gradient(165deg, rgba(24, 18, 52, 0.96), rgba(9, 18, 28, 0.96));
-  border: 1px solid rgba(168, 85, 247, 0.48);
-  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.55), 0 0 32px rgba(168, 85, 247, 0.18);
+  max-width: 280px;
   text-align: center;
 }
 
-.alien-view .alien-overlay-card.is-gameover {
-  border-color: rgba(244, 63, 94, 0.48);
-  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.6), 0 0 32px rgba(244, 63, 94, 0.18);
-}
-
-.alien-view .alien-overlay-kicker {
-  margin: 0 0 4px;
-  font-size: 0.7rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
-  color: #34d399;
-}
-
-.alien-view .alien-overlay-kicker.is-record {
-  color: #fbbf24;
-}
-
 .alien-view .alien-overlay-title {
-  margin: 0 0 16px;
-  font-size: 1.65rem;
-  font-weight: 900;
-  letter-spacing: 0.04em;
-  color: #f8fafc;
-  line-height: 1.1;
+  margin-bottom: 14px;
+  font-family: var(--font-sign);
+  font-weight: 400;
+  font-size: 2rem;
+  line-height: 1.05;
 }
 
-.alien-view .alien-overlay-metrics {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(64px, 1fr));
-  gap: 8px;
-  margin-bottom: 18px;
-}
-
-.alien-view .alien-overlay-metrics > div {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 8px 6px;
-  border-radius: 10px;
-  background: rgba(15, 23, 42, 0.72);
-  border: 1px solid rgba(148, 163, 184, 0.16);
-}
-
-.alien-view .alien-overlay-metrics span {
-  font-size: 0.64rem;
+.alien-view .alien-record {
+  display: inline-block;
+  margin-bottom: 14px;
+  padding: 3px 12px;
+  border-radius: 3px;
+  background: var(--amber);
+  color: #241503;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: #94a3b8;
 }
 
-.alien-view .alien-overlay-metrics strong {
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  font-size: 1.05rem;
-  font-weight: 800;
-  color: #f8fafc;
+.alien-view .alien-final {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 18px;
 }
 
-.alien-view .alien-overlay-actions {
+.alien-view .alien-final > div {
   display: flex;
-  gap: 10px;
-  justify-content: center;
-  flex-wrap: wrap;
-}
-
-/* ==================== SIDEBAR ==================== */
-.alien-view .alien-sidebar {
-  grid-area: sidebar;
-  display: flex;
-  flex-direction: column;
+  justify-content: space-between;
   gap: 12px;
-  width: 100%;
-  min-width: 0;
 }
 
-.alien-view .alien-panel {
-  padding: 14px;
-  border-radius: 16px;
-  background: linear-gradient(180deg, rgba(18, 22, 44, 0.9), rgba(10, 14, 28, 0.92));
-  border: 1px solid rgba(148, 163, 184, 0.16);
-  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.28);
+.alien-view .alien-final dt {
+  color: var(--ink-soft);
 }
 
-.alien-view .alien-brand-panel {
-  border-color: rgba(168, 85, 247, 0.34);
-  background: linear-gradient(155deg, rgba(46, 16, 101, 0.38), rgba(6, 78, 59, 0.22), rgba(10, 14, 28, 0.92));
-}
-
-.alien-view .alien-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 3px 8px;
-  border-radius: 999px;
-  font-size: 0.66rem;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  color: #6ee7b7;
-  background: rgba(16, 185, 129, 0.14);
-  border: 1px solid rgba(16, 185, 129, 0.38);
-  margin-bottom: 8px;
-}
-
-.alien-view .alien-title {
-  margin: 0 0 4px;
-  font-size: 1.28rem;
-  font-weight: 900;
-  letter-spacing: -0.02em;
-  background: linear-gradient(90deg, #f8fafc, #c084fc 55%, #34d399);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
-.alien-view .alien-subtitle {
+.alien-view .alien-final dd {
   margin: 0;
-  font-size: 0.8rem;
-  color: #94a3b8;
-  line-height: 1.4;
-}
-
-.alien-view .alien-panel-heading {
-  font-size: 0.68rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  color: #94a3b8;
-  margin-bottom: 8px;
-}
-
-.alien-view .alien-powerup-chips {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.alien-view .alien-chip {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 4px 8px;
-  align-items: center;
-  padding: 8px 10px;
-  border-radius: 10px;
-  background: rgba(15, 23, 42, 0.64);
-  border: 1px solid rgba(148, 163, 184, 0.14);
-  opacity: 0.58;
-  transition: opacity 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
-}
-
-.alien-view .alien-chip.is-active {
-  opacity: 1;
-}
-
-.alien-view .alien-chip.is-spread.is-active {
-  border-color: rgba(34, 211, 238, 0.55);
-  box-shadow: 0 0 14px rgba(34, 211, 238, 0.16);
-}
-
-.alien-view .alien-chip.is-shield.is-active {
-  border-color: rgba(16, 185, 129, 0.58);
-  box-shadow: 0 0 14px rgba(16, 185, 129, 0.16);
-}
-
-.alien-view .alien-chip.is-multiplier.is-active {
-  border-color: rgba(245, 158, 11, 0.58);
-  box-shadow: 0 0 14px rgba(245, 158, 11, 0.16);
-}
-
-.alien-view .alien-chip-name {
-  font-size: 0.78rem;
   font-weight: 700;
-  color: #e2e8f0;
-}
-
-.alien-view .alien-chip-time {
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  font-size: 0.75rem;
-  font-weight: 700;
-  color: #94a3b8;
   font-variant-numeric: tabular-nums;
 }
 
-.alien-view .alien-chip.is-active .alien-chip-time {
-  color: #f8fafc;
-}
-
-.alien-view .alien-chip-bar {
-  grid-column: 1 / -1;
-  height: 4px;
-  border-radius: 999px;
-  background: rgba(30, 41, 59, 0.9);
-  overflow: hidden;
-}
-
-.alien-view .alien-chip-bar > span {
-  display: block;
-  width: 0%;
-  height: 100%;
-  border-radius: 999px;
-  transition: width 0.08s linear;
-}
-
-.alien-view .alien-chip.is-spread .alien-chip-bar > span {
-  background: linear-gradient(90deg, #0ea5e9, #22d3ee);
-}
-
-.alien-view .alien-chip.is-shield .alien-chip-bar > span {
-  background: linear-gradient(90deg, #059669, #34d399);
-}
-
-.alien-view .alien-chip.is-multiplier .alien-chip-bar > span {
-  background: linear-gradient(90deg, #d97706, #fbbf24);
-}
-
-/* ==================== CONTROLS ==================== */
-.alien-view .alien-controls-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.alien-view .alien-controls-row {
+.alien-view .alien-overlay-actions {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: 10px;
 }
 
-.alien-view .alien-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid rgba(148, 163, 184, 0.28);
-  background: rgba(30, 41, 59, 0.88);
-  color: #f1f5f9;
-  font-size: 0.84rem;
+.alien-view .alien-controls {
+  display: grid;
+  gap: 12px;
+}
+
+/* The one button worth reaching for: it fills like a gauge, then lights up. */
+.alien-view .alien-nova {
+  position: relative;
+  overflow: hidden;
+  min-height: 64px;
+  border: 2px solid #2d6470;
+  border-radius: 6px;
+  background: #0c2229;
+  color: #cfeef2;
+  font-size: 1.15rem;
   font-weight: 700;
-  transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
-  cursor: pointer;
+  touch-action: manipulation;
 }
 
-.alien-view .alien-btn:hover:not(:disabled) {
-  border-color: rgba(192, 132, 252, 0.65);
-  background: rgba(46, 36, 80, 0.92);
+.alien-view .alien-nova i {
+  position: absolute;
+  inset: 0;
+  background: #1f5c69;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 160ms ease-out;
 }
 
-.alien-view .alien-btn:active:not(:disabled) {
-  transform: scale(0.97);
+.alien-view .alien-nova span {
+  position: relative;
 }
 
-.alien-view .alien-btn:focus-visible,
-.alien-view a:focus-visible,
-.alien-view [role="button"]:focus-visible {
-  outline: 2px solid #34d399;
-  outline-offset: 2px;
-  border-color: rgba(110, 231, 183, 0.85);
-  box-shadow: 0 0 0 4px rgba(52, 211, 153, 0.28);
+.alien-view .alien-nova:disabled {
+  cursor: default;
 }
 
-.alien-view .alien-btn:disabled {
+.alien-view .alien-nova.is-ready {
+  border-color: #fff;
+  color: #06262c;
+}
+
+.alien-view .alien-nova.is-ready i {
+  background: #6fe0ea;
+  animation: nova-ready 700ms ease-in-out infinite alternate;
+}
+
+@keyframes nova-ready {
+  to { background: #c9f7fb; }
+}
+
+.alien-view .key-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
 
-.alien-view .alien-btn-primary {
-  background: linear-gradient(125deg, #7e22ce, #047857);
-  border-color: rgba(52, 211, 153, 0.42);
-  color: #f8fafc;
-  box-shadow: 0 6px 18px rgba(126, 34, 206, 0.3);
+.alien-view .alien-autofire[aria-pressed="true"] {
+  background: #a83a20;
 }
 
-.alien-view .alien-btn-primary:hover:not(:disabled) {
-  background: linear-gradient(125deg, #6b21a8, #065f46);
-  border-color: rgba(110, 231, 183, 0.72);
+.alien-view .alien-keys summary {
+  padding: 6px 0;
+  color: var(--ink-soft);
+  font-weight: 600;
+  cursor: pointer;
 }
 
-.alien-view .alien-btn-toggle {
+.alien-view .alien-keys dl {
+  display: grid;
+  gap: 4px;
+  margin: 4px 0 0;
+  font-size: 0.92rem;
+}
+
+.alien-view .alien-keys dl > div {
+  display: flex;
   justify-content: space-between;
-  padding: 9px 12px;
-  width: 100%;
 }
 
-.alien-view .alien-btn-toggle.is-on {
-  border-color: rgba(16, 185, 129, 0.62);
-  background: rgba(6, 78, 59, 0.36);
+.alien-view .alien-keys dd {
+  margin: 0;
 }
 
-.alien-view .alien-toggle-pill {
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  font-size: 0.68rem;
-  font-weight: 800;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: rgba(15, 23, 42, 0.85);
-  color: #94a3b8;
-  letter-spacing: 0.06em;
-}
-
-.alien-view .alien-btn-toggle.is-on .alien-toggle-pill {
-  background: #10b981;
-  color: #052e16;
-}
-
-/* ==================== GUIDE ==================== */
-.alien-view .alien-guide-desktop {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.alien-view .alien-guide-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-  font-size: 0.74rem;
-  color: #94a3b8;
-}
-
-.alien-view .alien-guide-row em {
-  font-style: normal;
-  color: #cbd5e1;
-  margin-right: 4px;
-}
-
-.alien-view .alien-guide-row kbd {
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  font-size: 0.68rem;
-  font-weight: 700;
-  padding: 2px 6px;
-  border-radius: 6px;
-  background: rgba(15, 23, 42, 0.92);
-  border: 1px solid rgba(148, 163, 184, 0.28);
-  color: #e2e8f0;
-}
-
-.alien-view .alien-guide-touch {
-  margin: 8px 0 0;
-  padding-top: 8px;
-  border-top: 1px solid rgba(148, 163, 184, 0.14);
-  font-size: 0.73rem;
-  color: #6ee7b7;
-  text-align: center;
-}
-
-/* ==================== RESPONSIVE ==================== */
-@media (max-width: 859px) {
-  .alien-view {
-    max-width: 480px;
+@media (hover: none) and (pointer: coarse) {
+  .alien-view .alien-keys {
+    display: none;
   }
+}
 
+/* ==================== PHONE ==================== */
+@media (max-width: 760px) {
   .alien-view .alien-layout {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      "hud"
-      "stage"
-      "sidebar";
-    gap: 10px;
+    gap: 8px;
+    justify-items: center;
   }
 
-  .alien-view .alien-hud-bar {
-    gap: 6px;
+  .alien-view .alien-stats {
+    width: 100%;
+    grid-template-columns: 1.4fr 1.2fr 0.7fr 1fr;
+    gap: 8px;
+    padding: 0 6px;
   }
 
-  .alien-view .alien-stat {
-    padding: 6px 6px;
-    border-radius: 10px;
+  .alien-view .alien-stat-label {
+    font-size: 0.85rem;
   }
 
-  .alien-view .alien-stat-value {
-    font-size: 0.96rem;
+  .alien-view .alien-stat-value,
+  .alien-view .is-score .alien-stat-value {
+    font-size: 1.2rem;
   }
 
-  .alien-view .alien-life-pips {
-    display: none;
+  .alien-view .alien-life {
+    width: 18px;
+    height: 18px;
   }
 
   .alien-view .alien-canvas-frame {
-    width: min(100%, calc(60dvh * 0.75), 420px);
-    border-radius: 14px;
+    padding: 5px;
   }
 
-  .alien-view .alien-sidebar {
+  .alien-view .alien-canvas {
+    width: min(calc(100vw - 26px), max(240px, calc((100dvh - 292px) * 0.75)));
+  }
+
+  .alien-view .alien-overlay,
+  .alien-view .alien-canvas-frame::after {
+    inset: 5px;
+  }
+
+  .alien-view .alien-chips {
+    top: 12px;
+    right: 12px;
+  }
+
+  .alien-view .alien-controls {
+    width: 100%;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
   }
 
-  .alien-view .alien-brand-panel,
-  .alien-view .alien-guide-desktop {
+  .alien-view .alien-nova {
+    grid-column: 1 / -1;
+    min-height: 60px;
+  }
+
+  .alien-view .alien-controls .key-btn {
+    padding: 6px 4px;
+    font-size: 0.95rem;
+  }
+
+  .alien-view .alien-keys {
     display: none;
-  }
-
-  .alien-view .alien-panel {
-    padding: 10px;
-    border-radius: 12px;
-  }
-
-  .alien-view .alien-panel-heading {
-    display: none;
-  }
-
-  .alien-view .alien-powerup-chips {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 6px;
-  }
-
-  .alien-view .alien-chip {
-    padding: 6px 7px;
-    border-radius: 8px;
-  }
-
-  .alien-view .alien-chip-name {
-    font-size: 0.7rem;
-  }
-
-  .alien-view .alien-chip-time {
-    font-size: 0.68rem;
-  }
-
-  .alien-view .alien-controls-panel {
-    display: grid;
-    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
-    gap: 6px;
-    align-items: center;
-  }
-
-  .alien-view .alien-controls-row {
-    gap: 6px;
-  }
-
-  .alien-view .alien-btn {
-    padding: 9px 8px;
-    font-size: 0.78rem;
-  }
-
-  .alien-view .alien-guide-touch {
-    margin: 0;
-    padding: 0;
-    border: 0;
-    font-size: 0.72rem;
   }
 }
 
-@media (max-width: 390px) {
-  .alien-view .alien-canvas-frame {
-    width: min(100%, calc(58dvh * 0.75));
+/* ==================== PHONE, SIDEWAYS ==================== */
+@media (min-width: 761px) and (max-height: 480px) {
+  .alien-view .alien-layout {
+    grid-template-columns: 150px auto 190px;
   }
 
-  .alien-view .alien-btn-toggle {
-    padding: 9px 7px;
-    gap: 4px;
+  .alien-view .alien-canvas-frame {
+    padding: 5px;
+  }
+
+  .alien-view .alien-canvas {
+    width: calc((100dvh - 92px) * 0.75);
+  }
+
+  .alien-view .alien-overlay,
+  .alien-view .alien-canvas-frame::after {
+    inset: 5px;
+  }
+
+  .alien-view .alien-overlay-title {
+    margin-bottom: 8px;
+    font-size: 1.3rem;
+  }
+
+  .alien-view .alien-stats {
+    gap: 8px;
+    padding-top: 0;
+  }
+
+  .alien-view .alien-nova {
+    min-height: 92px;
   }
 }

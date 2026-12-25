@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spyTetris } from "./engine-spy.mjs";
 
 const DESKTOP_VIEWPORT = { width: 1280, height: 800 };
 const MOBILE_PORTRAIT = { width: 390, height: 844, hasTouch: true, isMobile: true };
@@ -391,4 +392,72 @@ export async function runTetrisE2E({ browser, baseUrl, runWithErrorGuards }) {
       assert.ok(score > 0, `Expected landscape hard-drop tap to score > 0, got ${score}`);
     }
   );
+
+  await runWithErrorGuards("Tetris Sprint clock keeps real time through effects and slow frames, and stops on pause", {
+    viewport: { width: 1280, height: 800 }
+  }, async (page) => {
+    await page.goto(`${baseUrl}/play/tetris`, { waitUntil: "networkidle" });
+    await page.click('[data-mode="sprint"]');
+    await spyTetris(page, ["tick"]);
+    await page.waitForFunction(() => window.__engine?.mode === "sprint");
+    const drift = await page.evaluate(async () => {
+      const engine = window.__engine;
+      const nextFrame = () => new Promise(requestAnimationFrame);
+      await nextFrame();
+      const from = { real: performance.now(), game: engine.elapsedMs };
+      for (let i = 0; i < 3; i += 1) {
+        for (const row of [16, 17, 18, 19]) for (let c = 0; c < 9; c += 1) engine.board[row][c] = "J";
+        engine.current = { type: "I", x: 7, y: 2, rotation: 1 };
+        window.dispatchEvent(new KeyboardEvent("keydown", { code: "Space", key: " " }));
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
+      const stall = performance.now();
+      while (performance.now() - stall < 400);
+      await nextFrame();
+      await nextFrame();
+      return { ms: engine.elapsedMs - from.game - (performance.now() - from.real), lines: engine.lines };
+    });
+    assert.equal(drift.lines, 12, "Setup must trigger the four-line effect three times");
+    assert.ok(Math.abs(drift.ms) < 50, `Sprint clock drifted ${Math.round(drift.ms)}ms from real time`);
+
+    await page.keyboard.press("KeyP");
+    const pausedAt = await page.evaluate(() => window.__engine.elapsedMs);
+    await page.waitForTimeout(300);
+    assert.equal(await page.evaluate(() => window.__engine.elapsedMs), pausedAt, "Paused time must not count");
+    await page.keyboard.press("KeyP");
+    await page.waitForTimeout(100);
+    const resumed = await page.evaluate(() => window.__engine.elapsedMs) - pausedAt;
+    assert.ok(resumed > 0 && resumed < 250, `Resuming added ${Math.round(resumed)}ms`);
+  });
+
+  await runWithErrorGuards("Tetris holds survive a second key for the same move and end on pause", {
+    viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true
+  }, async (page) => {
+    await page.goto(`${baseUrl}/play/tetris`, { waitUntil: "networkidle" });
+    await page.locator('[data-testid="tetris-canvas"]').waitFor({ state: "visible" });
+    await spyTetris(page, ["tick", "moveLeft"]);
+    await page.waitForFunction(() => Boolean(window.__engine));
+    await page.keyboard.down("KeyA");
+    await page.keyboard.down("ArrowLeft");
+    await page.keyboard.up("KeyA");
+    await page.waitForTimeout(420);
+    assert.equal(
+      await page.evaluate(() => Math.min(...window.__engine.getState().current.cells.map((cell) => cell.x))),
+      0,
+      "Releasing A while Left is still held must keep sliding"
+    );
+    await page.keyboard.up("ArrowLeft");
+
+    await page.evaluate(() => {
+      document.querySelector('[data-touch="left"]').dispatchEvent(new PointerEvent("pointerdown", {
+        bubbles: true, cancelable: true, pointerId: 7, pointerType: "touch", isPrimary: true, button: 0
+      }));
+    });
+    await page.waitForTimeout(400);
+    await page.keyboard.press("KeyP");
+    const calls = await page.evaluate(() => window.__calls.moveLeft);
+    await page.keyboard.press("KeyP");
+    await page.waitForTimeout(300);
+    assert.equal(await page.evaluate(() => window.__calls.moveLeft), calls, "Pausing must end a held touch button");
+  });
 }

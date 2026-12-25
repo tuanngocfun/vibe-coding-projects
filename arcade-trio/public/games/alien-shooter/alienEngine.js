@@ -17,6 +17,21 @@ export const WAVE_BANNER_DURATION = 1.85;
 export const MAX_DT = 0.05;
 export const MAX_SUBSTEP = 1 / 120;
 
+/** Kills closer together than this keep a chain alive. */
+export const CHAIN_WINDOW = 2.4;
+/** Every five links raise the score multiplier by half a step, up to 3x. */
+export const CHAIN_STEP = 5;
+export const NOVA_DAMAGE = 6;
+export const NOVA_BULLET_SCORE = 10;
+export const FLAWLESS_BONUS = 500;
+export const HUNTER_FIRST_WAVE = 4;
+/** A hunter shows its lock-on line this long; the aim point freezes for the last stretch. */
+export const HUNTER_AIM = 0.85;
+export const HUNTER_LOCK = 0.35;
+export const HUNTER_DIVE_SPEED = 430;
+/** Bosses glow for this long before every volley. */
+export const BOSS_CHARGE = 0.5;
+
 export const POWERUP_TYPES = Object.freeze(["spread", "shield", "multiplier"]);
 
 export const POWERUP_DURATIONS = Object.freeze({
@@ -40,6 +55,13 @@ export const ENEMY_CONFIG = Object.freeze({
     height: 30,
     radius: 17
   }),
+  hunter: Object.freeze({
+    hp: 2,
+    score: 400,
+    width: 34,
+    height: 34,
+    radius: 15
+  }),
   boss: Object.freeze({
     hp: 18,
     score: 1500,
@@ -51,6 +73,12 @@ export const ENEMY_CONFIG = Object.freeze({
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
+}
+
+const NOVA_CHARGE = Object.freeze({ scout: 0.055, striker: 0.09, hunter: 0.12, boss: 0.25 });
+
+export function chainMultiplier(chain) {
+  return 1 + Math.min(4, Math.floor(chain / CHAIN_STEP)) * 0.5;
 }
 
 export function sweptCirclesOverlap(ax0, ay0, ax1, ay1, ar, bx0, by0, bx1, by1, br) {
@@ -113,6 +141,11 @@ export class AlienEngine {
     this.shakeTimer = 0;
     this.shakeIntensity = 0;
     this.bossDefeatedBanner = false;
+    this.chain = 0;
+    this.bestChain = 0;
+    this.chainTimer = 0;
+    this.novaCharge = 0;
+    this.waveHits = 0;
 
     this.player = {
       x: WORLD_WIDTH / 2,
@@ -242,6 +275,28 @@ export class AlienEngine {
     this._emit({ type: "restart" });
   }
 
+  /** Bullet-clearing blast, charged by kills. Hurts everything on screen. */
+  fireNova() {
+    if (this.status !== "playing" || this.novaCharge < 1) return false;
+    this.novaCharge = 0;
+    const { x, y } = this.player;
+    const bullets = this.enemyBullets.length;
+    this.score += bullets * NOVA_BULLET_SCORE;
+    this.enemyBullets = [];
+    this.player.invulnTimer = Math.max(this.player.invulnTimer, 0.7);
+    this._triggerShake(9, 0.4);
+    this._emit({ type: "nova", x, y, bullets });
+    for (let i = this.enemies.length - 1; i >= 0; i -= 1) {
+      const enemy = this.enemies[i];
+      // Kills made by the blast must not pay for the next one.
+      if (enemy.y > -enemy.height && this._damageEnemy(enemy, NOVA_DAMAGE, { chargesNova: false })) {
+        this.enemies.splice(i, 1);
+      }
+    }
+    this.highScore = Math.max(this.highScore, this.score);
+    return true;
+  }
+
   isBossWave(wave = this.wave) {
     return wave > 0 && wave % 3 === 0;
   }
@@ -290,6 +345,11 @@ export class AlienEngine {
       hitFlash: 0,
       tier: type === "boss" ? Math.max(1, Math.floor(wave / 3)) : 1,
       entering: type !== "scout",
+      mode: "hover",
+      modeTimer: options.modeTimer ?? 1.6 + this.nextId % 3 * 0.7,
+      aimX: 0,
+      aimY: 0,
+      volley: 0,
       dir: options.dir ?? (this.rng() < 0.5 ? -1 : 1)
     };
 
@@ -306,6 +366,7 @@ export class AlienEngine {
     this.enemies = [];
     this.enemyBullets = [];
     this.bossDefeatedBanner = false;
+    this.waveHits = 0;
 
     if (this.isBossWave(this.wave)) {
       const tier = Math.floor(this.wave / 3);
@@ -370,6 +431,23 @@ export class AlienEngine {
         fireTimer: 1.3 + i * 0.45
       });
     }
+
+    const hunterCount = this.wave < HUNTER_FIRST_WAVE ? 0 : Math.min(3, Math.floor((this.wave - 1) / 3));
+    for (let i = 0; i < hunterCount; i += 1) {
+      const laneX = WORLD_WIDTH * ((i + 1) / (hunterCount + 1));
+      this.spawnEnemy("hunter", {
+        wave: this.wave,
+        x: laneX,
+        baseX: laneX,
+        y: -150 - i * 70,
+        targetY: 84,
+        vy: 90,
+        amp: 40,
+        freq: 1.3,
+        phase: i * 2,
+        modeTimer: 1.4 + i * 1.3
+      });
+    }
   }
 
   spawnPowerup(x, y, forcedType = null) {
@@ -411,7 +489,7 @@ export class AlienEngine {
     }
   }
 
-  _addPopup(x, y, text, color = "#e2e8f0", scale = 1) {
+  _addPopup(x, y, text, color = "#f3ead7", scale = 1) {
     this.popups.push({
       x,
       y,
@@ -473,44 +551,58 @@ export class AlienEngine {
     this.powerups[type] = duration;
 
     const labels = {
-      spread: { text: "SPREAD!", color: "#22d3ee" },
-      shield: { text: "SHIELD!", color: "#10b981" },
-      multiplier: { text: "2X SCORE!", color: "#f59e0b" }
+      spread: { text: "SPREAD", color: "#6fe0ea" },
+      shield: { text: "SHIELD", color: "#8fe0a8" },
+      multiplier: { text: "DOUBLE SCORE", color: "#ffb648" }
     };
-    const info = labels[type] || { text: "POWER UP!", color: "#a855f7" };
+    const info = labels[type] || { text: "POWER UP", color: "#f3ead7" };
     this._addPopup(this.player.x, this.player.y - 24, info.text, info.color, 1.15);
     this._addParticles(this.player.x, this.player.y, 14, info.color, 55, 160, 0.25, 0.52, 3.2);
     this._emit({ type: "powerup", powerupType: type });
   }
 
-  _damageEnemy(enemy, damage) {
+  _damageEnemy(enemy, damage, { chargesNova = true } = {}) {
     enemy.hp -= damage;
     enemy.hitFlash = 0.1;
 
     if (enemy.hp > 0) {
-      this._addParticles(enemy.x, enemy.y + 6, 5, "#e2e8f0", 40, 120, 0.12, 0.26, 2.2);
-      this._emit({ type: "hit", enemyType: enemy.type });
+      this._addParticles(enemy.x, enemy.y + 6, 5, "#f3ead7", 40, 120, 0.12, 0.26, 2.2);
+      this._emit({ type: "hit", enemyType: enemy.type, x: enemy.x, y: enemy.y });
       return false;
     }
 
-    const mult = this.powerups.multiplier > 0 ? 2 : 1;
-    const gained = enemy.score * mult;
+    this.chain += 1;
+    this.chainTimer = CHAIN_WINDOW;
+    this.bestChain = Math.max(this.bestChain, this.chain);
+    if (this.chain % CHAIN_STEP === 0) {
+      this._emit({ type: "chain", chain: this.chain, multiplier: chainMultiplier(this.chain) });
+    }
+    if (chargesNova && this.novaCharge < 1) {
+      this.novaCharge = Math.min(1, this.novaCharge + NOVA_CHARGE[enemy.type]);
+      if (this.novaCharge > 0.999) {
+        this.novaCharge = 1;
+        this._emit({ type: "nova_ready" });
+      }
+    }
+
+    const mult = (this.powerups.multiplier > 0 ? 2 : 1) * chainMultiplier(this.chain);
+    const gained = Math.round(enemy.score * mult);
     this.score += gained;
     if (this.score > this.highScore) {
       this.highScore = this.score;
     }
     this.kills += 1;
 
-    const burstColor = enemy.type === "boss" ? "#a855f7" : enemy.type === "striker" ? "#10b981" : "#c084fc";
+    const burstColor = enemy.type === "boss" ? "#ff9a4d" : enemy.type === "striker" ? "#e2502f" : enemy.type === "hunter" ? "#ffcf5a" : "#f39a52";
     const burstCount = enemy.type === "boss" ? 42 : enemy.type === "striker" ? 20 : 12;
     this._addParticles(enemy.x, enemy.y, burstCount, burstColor, 50, enemy.type === "boss" ? 280 : 190, 0.3, enemy.type === "boss" ? 0.85 : 0.5, enemy.type === "boss" ? 4.4 : 3.1);
-    this._addParticles(enemy.x, enemy.y, Math.ceil(burstCount * 0.45), "#f8fafc", 40, 150, 0.18, 0.38, 2.4);
+    this._addParticles(enemy.x, enemy.y, Math.ceil(burstCount * 0.45), "#fff6e4", 40, 150, 0.18, 0.38, 2.4);
 
     this._addPopup(
       enemy.x,
       enemy.y,
-      mult > 1 ? `+${gained} x2` : `+${gained}`,
-      mult > 1 ? "#f59e0b" : enemy.type === "boss" ? "#f0abfc" : "#e2e8f0",
+      String(gained),
+      mult > 1 ? "#ffb648" : "#f3ead7",
       enemy.type === "boss" ? 1.4 : 1
     );
 
@@ -518,12 +610,12 @@ export class AlienEngine {
       this._triggerShake(11, 0.52);
       this.bossDefeatedBanner = true;
       this.spawnPowerup(enemy.x, enemy.y);
-      this._emit({ type: "explosion", enemyType: "boss", score: gained });
+      this._emit({ type: "explosion", enemyType: "boss", score: gained, x: enemy.x, y: enemy.y });
       this._emit({ type: "boss_defeated", wave: this.wave, score: gained });
     } else {
       this._triggerShake(enemy.type === "striker" ? 5.5 : 3.2, enemy.type === "striker" ? 0.2 : 0.12);
-      this._emit({ type: "explosion", enemyType: enemy.type, score: gained });
-      const dropChance = enemy.type === "striker" ? 0.22 : 0.11;
+      this._emit({ type: "explosion", enemyType: enemy.type, score: gained, x: enemy.x, y: enemy.y });
+      const dropChance = enemy.type === "scout" ? 0.11 : 0.22;
       if (this.rng() < dropChance) {
         this.spawnPowerup(enemy.x, enemy.y);
       }
@@ -539,25 +631,28 @@ export class AlienEngine {
       this.powerups.shield = 0;
       this.player.invulnTimer = INVULN_DURATION * 0.7;
       this._triggerShake(6.5, 0.26);
-      this._addParticles(this.player.x, this.player.y, 20, "#10b981", 65, 210, 0.24, 0.52, 3.2);
-      this._addPopup(this.player.x, this.player.y - 26, "SHIELD BREAK", "#34d399", 1.1);
+      this._addParticles(this.player.x, this.player.y, 20, "#8fe0a8", 65, 210, 0.24, 0.52, 3.2);
+      this._addPopup(this.player.x, this.player.y - 26, "SHIELD BREAK", "#8fe0a8", 1.1);
       this._emit({ type: "hit", shielded: true });
       return false;
     }
 
     this.lives = Math.max(0, this.lives - 1);
+    this.waveHits += 1;
+    this.chain = 0;
+    this.chainTimer = 0;
     this.player.invulnTimer = INVULN_DURATION;
     this._triggerShake(9.5, 0.34);
-    this._addParticles(this.player.x, this.player.y, 24, "#fb7185", 60, 230, 0.28, 0.62, 3.4);
+    this._addParticles(this.player.x, this.player.y, 24, "#ff8069", 60, 230, 0.28, 0.62, 3.4);
 
     if (this.lives <= 0) {
       this.status = "gameover";
       if (this.score > this.highScore) this.highScore = this.score;
       if (this.wave > this.bestWave) this.bestWave = this.wave;
-      this._emit({ type: "gameover", score: this.score, wave: this.wave });
+      this._emit({ type: "gameover", score: this.score, wave: this.wave, x: this.player.x, y: this.player.y });
     } else {
-      this._addPopup(this.player.x, this.player.y - 26, "HIT!", "#fb7185", 1.1);
-      this._emit({ type: "player_hit", lives: this.lives });
+      this._addPopup(this.player.x, this.player.y - 26, "HIT", "#ff8069", 1.1);
+      this._emit({ type: "player_hit", lives: this.lives, x: this.player.x, y: this.player.y });
     }
 
     return true;
@@ -651,6 +746,88 @@ export class AlienEngine {
     }
   }
 
+  /** Only one hunter may aim or dive at a time, so every dive can be read and dodged. */
+  _attackSlotFree() {
+    return !this.enemies.some((enemy) => enemy.type === "hunter" && enemy.mode !== "hover");
+  }
+
+  _updateHunter(enemy, dt) {
+    if (enemy.entering) {
+      enemy.y = Math.min(enemy.targetY, enemy.y + enemy.vy * dt);
+      if (enemy.y >= enemy.targetY) enemy.entering = false;
+      return;
+    }
+
+    enemy.modeTimer -= dt;
+    if (enemy.mode === "hover") {
+      enemy.x = clamp(enemy.baseX + Math.sin(enemy.phase) * enemy.amp, 24, WORLD_WIDTH - 24);
+      if (enemy.modeTimer <= 0 && this._attackSlotFree()) {
+        enemy.mode = "aim";
+        enemy.modeTimer = HUNTER_AIM;
+        this._emit({ type: "lock_on", x: enemy.x, y: enemy.y });
+      }
+      return;
+    }
+
+    if (enemy.mode === "aim") {
+      if (enemy.modeTimer > HUNTER_LOCK) {
+        enemy.aimX = this.player.x;
+        enemy.aimY = Math.max(this.player.y, enemy.y + 60);
+      }
+      if (enemy.modeTimer <= 0) {
+        const dx = enemy.aimX - enemy.x;
+        const dy = enemy.aimY - enemy.y;
+        const length = Math.hypot(dx, dy) || 1;
+        enemy.vx = (dx / length) * HUNTER_DIVE_SPEED;
+        enemy.vy = (dy / length) * HUNTER_DIVE_SPEED;
+        enemy.mode = "dive";
+      }
+      return;
+    }
+
+    enemy.x += enemy.vx * dt;
+    enemy.y += enemy.vy * dt;
+    if (enemy.y > WORLD_HEIGHT + 40 || enemy.x < -40 || enemy.x > WORLD_WIDTH + 40) {
+      // Come back in from the top for another pass.
+      enemy.x = enemy.baseX;
+      enemy.y = -40;
+      enemy.prevX = enemy.x;
+      enemy.prevY = enemy.y;
+      enemy.vy = 90;
+      enemy.mode = "hover";
+      enemy.modeTimer = 1.8;
+      enemy.entering = true;
+    }
+  }
+
+  /** Volleys rotate: a fan, a fast aimed burst, then a wide curtain with a gap to fly through. */
+  _fireBossVolley(enemy, enraged) {
+    const speed = 240 + (enemy.tier - 1) * 18;
+    const pattern = enemy.volley % 3;
+    enemy.volley += 1;
+    if (pattern === 1) {
+      const aim = Math.atan2(this.player.x - enemy.x, this.player.y - enemy.y);
+      for (const offset of enraged ? [-0.16, -0.05, 0.05, 0.16] : [-0.09, 0, 0.09]) {
+        this._fireEnemyBullet(enemy, aim + offset, speed * 1.25, 5.5);
+      }
+      return;
+    }
+    if (pattern === 2) {
+      const count = 11;
+      const gap = 2 + (enemy.volley * 3) % 6;
+      for (let i = 0; i < count; i += 1) {
+        if (i === gap || i === gap + 1) continue;
+        this._fireEnemyBullet(enemy, (i - (count - 1) / 2) * 0.2, speed * 0.8, 5.5);
+      }
+      return;
+    }
+    const count = enraged ? 5 : 3;
+    const spread = enraged ? 0.24 : 0.28;
+    for (let i = 0; i < count; i += 1) {
+      this._fireEnemyBullet(enemy, (i - (count - 1) / 2) * spread, speed, 5.5);
+    }
+  }
+
   _updateEnemies(dt) {
     for (let i = 0; i < this.enemies.length; i += 1) {
       const enemy = this.enemies[i];
@@ -676,6 +853,8 @@ export class AlienEngine {
           enemy.prevX = enemy.x;
           enemy.prevY = enemy.y;
         }
+      } else if (enemy.type === "hunter") {
+        this._updateHunter(enemy, dt);
       } else if (enemy.type === "striker") {
         if (enemy.entering && enemy.y < enemy.targetY) {
           enemy.y += enemy.vy * dt;
@@ -714,13 +893,7 @@ export class AlienEngine {
 
           enemy.fireTimer -= dt;
           if (enemy.fireTimer <= 0) {
-            const volleyCount = enraged ? 5 : 3;
-            const spread = enraged ? 0.24 : 0.28;
-            const half = (volleyCount - 1) / 2;
-            const boltSpeed = 240 + (enemy.tier - 1) * 18;
-            for (let b = 0; b < volleyCount; b += 1) {
-              this._fireEnemyBullet(enemy, (b - half) * spread, boltSpeed, 5.5);
-            }
+            this._fireBossVolley(enemy, enraged);
             enemy.fireTimer = enraged ? enemy.fireCooldown * 0.78 : enemy.fireCooldown;
           }
         }
@@ -746,7 +919,8 @@ export class AlienEngine {
       b.prevY = b.y;
       b.x += b.vx * dt;
       b.y += b.vy * dt;
-      if (b.y > WORLD_HEIGHT + 24 || b.x < -24 || b.x > WORLD_WIDTH + 24) {
+      const gone = b.y > WORLD_HEIGHT + 24 || (b.y < -24 && b.vy <= 0);
+      if (gone || b.x < -24 || b.x > WORLD_WIDTH + 24) {
         this.enemyBullets.splice(i, 1);
       }
     }
@@ -839,7 +1013,7 @@ export class AlienEngine {
           const prevInvuln = this.player.invulnTimer;
           this._damagePlayer();
           if (prevInvuln <= 0 && e.type !== "boss") {
-            this._addParticles(e.x, e.y, 12, "#fb7185", 50, 170, 0.22, 0.45, 2.8);
+            this._addParticles(e.x, e.y, 12, "#ff8069", 50, 170, 0.22, 0.45, 2.8);
             this.enemies.splice(ei, 1);
           }
           if (this.status !== "playing") break;
@@ -849,6 +1023,10 @@ export class AlienEngine {
   }
 
   _updateEffects(dt) {
+    if (this.chainTimer > 0) {
+      this.chainTimer = Math.max(0, this.chainTimer - dt);
+      if (this.chainTimer === 0) this.chain = 0;
+    }
     if (this.waveBannerTimer > 0) {
       this.waveBannerTimer = Math.max(0, this.waveBannerTimer - dt);
     }
@@ -912,8 +1090,14 @@ export class AlienEngine {
 
     if (this.status === "playing" && this.enemies.length === 0) {
       const clearedWave = this.wave;
+      const flawless = this.waveHits === 0;
+      const bonus = flawless ? FLAWLESS_BONUS : 0;
+      this.score += bonus;
+      this.highScore = Math.max(this.highScore, this.score);
       this.spawnWave(clearedWave + 1);
-      this._emit({ type: "wave_clear", clearedWave, nextWave: this.wave });
+      // A new wave is not the player's pause to lose a chain in.
+      if (this.chain > 0) this.chainTimer = CHAIN_WINDOW + WAVE_BANNER_DURATION;
+      this._emit({ type: "wave_clear", clearedWave, nextWave: this.wave, flawless, bonus });
     }
   }
 
@@ -927,6 +1111,11 @@ export class AlienEngine {
       highScore: this.highScore,
       bestWave: this.bestWave,
       kills: this.kills,
+      chain: this.chain,
+      bestChain: this.bestChain,
+      chainProgress: this.chain > 0 ? Math.min(1, this.chainTimer / CHAIN_WINDOW) : 0,
+      chainMultiplier: chainMultiplier(this.chain),
+      novaCharge: this.novaCharge,
       elapsed: this.elapsed,
       autoFire: this.autoFire,
       waveBannerTimer: this.waveBannerTimer,

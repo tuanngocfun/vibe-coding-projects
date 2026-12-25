@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { ChessEngine, INITIAL_FEN } from "../../public/games/chess/chessEngine.js";
 import { chooseBestMove } from "../../public/games/chess/chessAI.js";
+import { normalizeSave, toPgn } from "../../public/games/chess/chessSave.js";
 
 test("initial position has 20 legal moves and round-trips FEN", () => {
   const engine = new ChessEngine();
@@ -264,7 +265,7 @@ test("AI finds mate-in-1 and returns legal moves across all difficulties quickly
   mateEngine.loadFEN("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1");
   const fenBefore = mateEngine.toFEN();
 
-  for (const difficulty of ["easy", "medium", "hard"]) {
+  for (const difficulty of ["easy", "medium", "hard", "expert"]) {
     const best = chooseBestMove(mateEngine, difficulty);
     assert.ok(best, `${difficulty} returns a move`);
     assert.equal(mateEngine.toFEN(), fenBefore, `${difficulty} does not mutate engine`);
@@ -312,4 +313,69 @@ test("AI avoids mate delivered on the 100th halfmove (50-move rule)", () => {
       "must not walk into Ra8# on halfmove 100"
     );
   }
+});
+
+test("Expert finds a mate in two, respects its time budget and leaves the position untouched", () => {
+  // White: Rh1-h7 cuts off the 7th rank, then the other rook mates on the 8th.
+  const engine = new ChessEngine("6k1/8/8/8/8/8/R7/1R4K1 w - - 0 1");
+  const fen = engine.toFEN();
+  const first = chooseBestMove(engine, "expert", { timeMs: 3000 });
+  assert.equal(engine.toFEN(), fen);
+  engine.makeMove(first);
+  const reply = engine.getAllLegalMoves()[0];
+  engine.makeMove(reply);
+  engine.makeMove(chooseBestMove(engine, "expert", { timeMs: 3000 }));
+  assert.equal(engine.getStatus().isCheckmate, true);
+
+  const middlegame = new ChessEngine("r1bq1rk1/pp2bppp/2n1pn2/2pp4/3P1B2/2PBPN2/PP1N1PPP/R2QK2R w KQ - 0 8");
+  const before = middlegame.toFEN();
+  const started = Date.now();
+  assert.ok(chooseBestMove(middlegame, "expert", { timeMs: 250 }));
+  assert.ok(Date.now() - started < 1000, "aborts close to the budget");
+  assert.equal(middlegame.toFEN(), before, "an aborted search must unwind every move");
+});
+
+test("Expert beats Medium", () => {
+  const engine = new ChessEngine();
+  for (let ply = 0; ply < 160 && !engine.getStatus().isGameOver; ply += 1) {
+    const move = engine.getTurn() === "w"
+      ? chooseBestMove(engine, "expert", { timeMs: 60 })
+      : chooseBestMove(engine, "medium");
+    assert.ok(engine.makeMove(move));
+  }
+  const status = engine.getStatus();
+  const ahead = status.isCheckmate ? status.winner === "w" : engine.getMaterialAdvantage() >= 3;
+  assert.ok(ahead, `Expert should be winning, got ${JSON.stringify({ winner: status.winner, material: engine.getMaterialAdvantage(), draw: status.drawReason })}`);
+});
+
+test("autosave accepts only legal, unfinished games", () => {
+  const good = normalizeSave({ schemaVersion: 1, moves: [{ from: "e2", to: "e4" }], mode: "local", difficulty: "godlike" });
+  assert.deepEqual(good.moves, [{ from: "e2", to: "e4" }]);
+  assert.equal(good.mode, "local");
+  assert.equal(good.difficulty, "medium");
+  assert.equal(normalizeSave({ schemaVersion: 1, moves: [{ from: "e2", to: "e5" }] }), null, "illegal move");
+  assert.equal(normalizeSave({ schemaVersion: 1, moves: [] }), null);
+  const foolsMate = [["f2", "f3"], ["e7", "e5"], ["g2", "g4"], ["d8", "h4"]].map(([from, to]) => ({ from, to }));
+  assert.equal(normalizeSave({ schemaVersion: 1, moves: foolsMate }), null, "finished game");
+});
+
+test("PGN export carries tags, move numbers and the result", () => {
+  const engine = new ChessEngine();
+  for (const [from, to] of [["f2", "f3"], ["e7", "e5"], ["g2", "g4"], ["d8", "h4"]]) engine.makeMove(from, to);
+  const pgn = toPgn(engine.getHistory(), { white: "You", black: "AI", result: "0-1", date: new Date(2026, 0, 5) });
+  assert.match(pgn, /\[Date "2026\.01\.05"\]/);
+  assert.match(pgn, /\n\n1\. f3 e5 2\. g4 Qh4# 0-1\n$/);
+});
+
+test("saved games cannot continue past a drawn position", () => {
+  const shuffle = ["g1f3", "g8f6", "f3g1", "f6g8"];
+  const save = (moves) => ({ schemaVersion: 1, moves: moves.map((uci) => ({ from: uci.slice(0, 2), to: uci.slice(2, 4) })) });
+  assert.ok(normalizeSave(save([...shuffle, ...shuffle.slice(0, 3)])), "still open one ply earlier");
+  assert.equal(normalizeSave(save([...shuffle, ...shuffle, "e2e4"])), null);
+});
+
+test("saved games keep whether Expert played every AI move, and older saves do not claim it", () => {
+  const base = { schemaVersion: 1, moves: [{ from: "e2", to: "e4" }], difficulty: "expert" };
+  assert.equal(normalizeSave({ ...base, expertOnly: true }).expertOnly, true);
+  assert.equal(normalizeSave(base).expertOnly, false);
 });

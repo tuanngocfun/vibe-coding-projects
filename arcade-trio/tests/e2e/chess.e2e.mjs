@@ -449,4 +449,118 @@ export async function runChessE2E({ browser, baseUrl, runWithErrorGuards }) {
       assert.equal(plies[0], "e4", `Expected landscape tap move 'e4', got ${JSON.stringify(plies)}`);
     }
   );
+
+  // A stand-in for the AI thread, so each test decides when and what it answers.
+  const openScriptedChess = async (page) => {
+    await page.addInitScript(() => {
+      window.__jobs = [];
+      window.Worker = class {
+        postMessage(job) {
+          window.__jobs.push({
+            difficulty: job.difficulty,
+            reply: (move) => { if (!this.stopped) this.onmessage({ data: { id: job.id, move } }); }
+          });
+        }
+        terminate() { this.stopped = true; }
+      };
+    });
+    await page.goto(`${baseUrl}/play/chess`, { waitUntil: "networkidle" });
+    await page.locator('[data-square="e2"]').waitFor({ state: "visible" });
+
+    const jobs = () => page.evaluate(() => window.__jobs.map((job) => job.difficulty));
+    const waitForJob = (count) => page.waitForFunction((n) => window.__jobs.length >= n, count);
+    const reply = (uci) => page.evaluate((move) => {
+      window.__jobs.at(-1).reply({ from: move.slice(0, 2), to: move.slice(2, 4), promotion: move[4] });
+    }, uci);
+    const play = async (uci) => {
+      await page.click(`[data-square="${uci.slice(0, 2)}"]`);
+      await page.click(`[data-square="${uci.slice(2, 4)}"]`);
+    };
+    /** Play our move, then answer it for the AI. */
+    const exchange = async (ours, theirs) => {
+      const asked = (await jobs()).length;
+      const plies = await page.locator("[data-ply]").count();
+      await play(ours);
+      await waitForJob(asked + 1);
+      await reply(theirs);
+      await page.waitForFunction((n) => document.querySelectorAll("[data-ply]").length === n, plies + 2);
+    };
+    const tokens = () => page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("arcade-trio:tokens:v1") ?? "{}").earned ?? {}));
+    return { jobs, waitForJob, reply, play, exchange, tokens };
+  };
+  const desktop = { viewport: { width: 1280, height: 800 } };
+
+  await runWithErrorGuards("Chess drops a hint that arrives after the player has moved", desktop, async (page) => {
+    const { waitForJob, reply, play } = await openScriptedChess(page);
+    await page.click('[data-mode="local"]');
+    await page.click('[data-action="hint"]');
+    await waitForJob(1);
+    await play("e2e4");
+    await reply("d2d4");
+    await page.waitForTimeout(80);
+    assert.equal(await page.locator(".is-hint").count(), 0, "A hint for White must not show on Black's turn");
+    assert.equal(await page.locator('[data-action="hint"]').isEnabled(), true);
+    assert.equal(await page.locator('[data-action="hint"]').textContent(), "Hint");
+  });
+
+  await runWithErrorGuards("Chess gives the Expert token only when Expert played every move", desktop, async (page) => {
+    const { jobs, waitForJob, reply, play, exchange, tokens } = await openScriptedChess(page);
+    const mated = () => page.waitForFunction(() => /checkmate/i.test(document.querySelector('[data-testid="chess-status"]').textContent));
+
+    await page.click('[data-difficulty="easy"]');
+    await exchange("e2e4", "e7e5");
+    await exchange("f1c4", "b8c6");
+    await play("d1h5");
+    await waitForJob(3);
+    await page.click('[data-difficulty="expert"]');
+    await waitForJob(4);
+    assert.deepEqual(await jobs(), ["easy", "easy", "easy", "expert"], "Changing level mid-think must ask again at that level");
+    await reply("g8f6");
+    await page.waitForFunction(() => document.querySelectorAll("[data-ply]").length === 6);
+    // The earlier Easy moves must still count against the token after a reload.
+    await page.reload({ waitUntil: "networkidle" });
+    await page.locator('[data-square="h5"]').waitFor({ state: "visible" });
+    await play("h5f7");
+    await mated();
+    assert.deepEqual((await tokens()).sort(), ["chess-quick", "chess-win"]);
+
+    await page.locator('[data-action="new-game"]').click();
+    await exchange("e2e4", "e7e5");
+    await exchange("f1c4", "b8c6");
+    await exchange("d1h5", "g8f6");
+    await play("h5f7");
+    await mated();
+    assert.ok((await tokens()).includes("chess-expert"), "Beating Expert throughout must earn the token");
+  });
+
+  await runWithErrorGuards("Chess cleans up a cancelled drag promotion and ignores the AI's underpromotion", desktop, async (page) => {
+    const { play, exchange, tokens } = await openScriptedChess(page);
+    for (const [ours, theirs] of [["g1f3", "a7a5"], ["f3g1", "a5a4"], ["b2b3", "a4b3"], ["g1f3", "b3a2"], ["f3g1", "a2b1n"]]) {
+      await exchange(ours, theirs);
+    }
+    assert.deepEqual(await tokens(), [], "Only the player's own promotion earns the token");
+
+    await page.click('[data-action="new-game"]');
+    await page.click('[data-mode="local"]');
+    for (const move of ["a2a4", "b7b5", "a4b5", "a7a6", "b5a6", "b8c6", "a6a7", "a8b8"]) await play(move);
+    const dragToPromote = async () => {
+      const start = await page.locator('[data-square="a7"]').boundingBox();
+      const end = await page.locator('[data-square="b8"]').boundingBox();
+      await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2, { steps: 6 });
+      await page.mouse.up();
+      await page.locator('[data-testid="chess-promotion-modal"]').waitFor({ state: "visible" });
+    };
+    for (const cancel of [() => page.keyboard.press("Escape"), () => page.click('[data-action="cancel-promo"]')]) {
+      await dragToPromote();
+      await cancel();
+      await page.locator('[data-testid="chess-promotion-modal"]').waitFor({ state: "hidden" });
+      assert.equal(await page.locator(".is-lifted, .is-drop, .is-dragging").count(), 0, "Cancelling must put the pawn back");
+    }
+    await dragToPromote();
+    await page.click('[data-promote="n"]');
+    assert.equal(await page.locator('[data-square="b8"] [data-piece]').getAttribute("data-piece"), "wN");
+    assert.deepEqual(await tokens(), ["chess-under"]);
+  });
 }
