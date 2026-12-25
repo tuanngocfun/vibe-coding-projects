@@ -1,4 +1,5 @@
-import { createMusic } from "./music.js";
+import { createMusic } from "./songs.js";
+import { EFFECTS } from "./audioManifest.js";
 
 const MUTE_KEY = "arcade-trio:muted";
 
@@ -25,7 +26,13 @@ export const SOUND_NAMES = Object.freeze([
   "splash",
   "puck",
   "buzz",
-  "turn"
+  "turn",
+  "hold",
+  "levelup",
+  "hover",
+  "launch",
+  "open",
+  "close"
 ]);
 
 function readMuted() {
@@ -60,6 +67,14 @@ const DRIFT_CENTS = 133;
 const DUCKING = new Set(["tetris", "explosion", "nova", "check", "win", "gameover", "token", "warn"]);
 const DUCK_GAIN = 0.55; // about -5 dB
 const DUCK_RECOVERY_S = 0.7;
+
+/** Files are stored with headroom; these bring music and effects to playing level. */
+const MUSIC_LEVEL = 1.8;
+const SFX_LEVEL = 2.6;
+/** The same sound twice within this time is one sound, only louder. Skip it. */
+const REPEAT_GAP_S = 0.03;
+/** A sound asked for this long before the audio starts is stale. */
+const PENDING_MS = 250;
 
 let driftCents = 0;
 
@@ -206,6 +221,20 @@ function synthesize(ctx, name) {
       tone(ctx, { type: "sawtooth", freq: 118, duration: 0.16, gain: 0.04 });
       tone(ctx, { type: "square", freq: 1180, duration: 0.05, gain: 0.02 });
       break;
+    case "hold":
+    case "open":
+      tone(ctx, { type: "triangle", freq: 392, endFreq: 523, duration: 0.12, gain: 0.06 });
+      break;
+    case "close":
+      tone(ctx, { type: "triangle", freq: 523, endFreq: 392, duration: 0.12, gain: 0.05 });
+      break;
+    case "hover":
+      tone(ctx, { type: "triangle", freq: 1240, duration: 0.025, gain: 0.02 });
+      break;
+    case "launch":
+    case "levelup":
+      synthesize(ctx, "powerup");
+      break;
     case "turn":
       tone(ctx, { type: "sine", freq: 196, endFreq: 261, duration: 0.3, gain: 0.09 });
       noiseBurst(ctx, { duration: 0.26, gain: 0.03, filterFreq: 700 });
@@ -222,22 +251,58 @@ export function createSound({ settings } = {}) {
   let musicVolume = null;
   let musicDuck = null;
   let wantedTheme = null;
+  let pending = null;
+  const listeners = new Set();
+  const banks = new Map();
+  const lastPlayed = new Map();
+  const lastVariant = new Map();
 
   const volume = (name, fallback) => settings?.get(name) ?? fallback;
+  const sfxLevel = () => volume("sfxVolume", 0.8) * SFX_LEVEL;
+  const musicLevel = () => volume("musicVolume", 0.45) * MUSIC_LEVEL;
 
-  /** effects -> sfxBus -> master; music -> duck -> volume -> master. */
+  /** effects -> sfxBus -> master; music -> duck -> volume -> master -> limiter. */
   function buildGraph(audio) {
+    const limiter = audio.createDynamicsCompressor();
+    limiter.threshold.value = -3;
+    limiter.knee.value = 0;
+    limiter.ratio.value = 20;
+    limiter.attack.value = 0.002;
+    limiter.release.value = 0.12;
+    limiter.connect(audio.destination);
     master = audio.createGain();
     master.gain.value = muted ? 0 : 1;
-    master.connect(audio.destination);
+    master.connect(limiter);
     audio.sfxBus = audio.createGain();
-    audio.sfxBus.gain.value = volume("sfxVolume", 0.8);
+    audio.sfxBus.gain.value = sfxLevel();
     audio.sfxBus.connect(master);
     musicVolume = audio.createGain();
-    musicVolume.gain.value = volume("musicVolume", 0.45);
+    musicVolume.gain.value = musicLevel();
     musicVolume.connect(master);
     musicDuck = audio.createGain();
     musicDuck.connect(musicVolume);
+  }
+
+  function notify() {
+    for (const listener of listeners) listener();
+  }
+
+  function onStateChange() {
+    if (ctx.state === "running" && pending) {
+      const { name, at } = pending;
+      pending = null;
+      if (performance.now() - at < PENDING_MS) playNow(name);
+    }
+    notify();
+  }
+
+  /** iPhones silence web audio with the ringer switch unless the page is a player. */
+  function claimAudioSession() {
+    try {
+      if (globalThis.navigator?.audioSession) navigator.audioSession.type = muted ? "auto" : "playback";
+    } catch {
+      // Not supported here.
+    }
   }
 
   function ensureContext() {
@@ -248,17 +313,40 @@ export function createSound({ settings } = {}) {
         const audio = new Ctor();
         buildGraph(audio);
         ctx = audio;
+        ctx.addEventListener?.("statechange", onStateChange);
       } catch {
         return null;
       }
+      claimAudioSession();
     }
-    if (ctx.state === "suspended" && typeof ctx.resume === "function") {
-      ctx.resume().catch(() => {});
+    // "suspended" before the first gesture, "interrupted" after a phone call on iOS.
+    if (ctx.state !== "running" && ctx.state !== "closed" && !globalThis.document?.hidden) {
+      ctx.resume?.().catch(() => {});
     }
     return ctx;
   }
 
-  const music = createMusic({ getContext: () => ctx, getBus: () => musicDuck, getNoise });
+  async function load(url) {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+    return ctx.decodeAudioData(await response.arrayBuffer());
+  }
+
+  /** Each game has its own set of effects; `ui` is shared and fills the gaps. */
+  function loadBank(name) {
+    if (!EFFECTS[name] || banks.has(name)) return;
+    const buffers = new Map();
+    banks.set(name, buffers);
+    for (const [effect, urls] of Object.entries(EFFECTS[name])) {
+      Promise.all(urls.map(load)).then(
+        (variants) => buffers.set(effect, variants),
+        // The synth covers this one now; let the next visit try again.
+        () => banks.delete(name)
+      );
+    }
+  }
+
+  const music = createMusic({ getContext: () => ctx, getBus: () => musicDuck, getNoise, load });
 
   function duck(audio) {
     const now = audio.currentTime;
@@ -267,18 +355,48 @@ export function createSound({ settings } = {}) {
     musicDuck.gain.setTargetAtTime(1, now + 0.18, DUCK_RECOVERY_S / 3);
   }
 
+  function playNow(name) {
+    const now = ctx.currentTime;
+    if (now - (lastPlayed.get(name) ?? -1) < REPEAT_GAP_S) return;
+    lastPlayed.set(name, now);
+    const variants = banks.get(wantedTheme)?.get(name) ?? banks.get("ui")?.get(name);
+    driftCents = DRIFTING.has(name) ? (Math.random() * 2 - 1) * DRIFT_CENTS : 0;
+    if (variants) {
+      let index = Math.floor(Math.random() * variants.length);
+      if (variants.length > 1 && index === lastVariant.get(name)) index = (index + 1) % variants.length;
+      lastVariant.set(name, index);
+      const source = ctx.createBufferSource();
+      source.buffer = variants[index];
+      source.playbackRate.value = 2 ** (driftCents / 3 / 1200);
+      source.connect(ctx.sfxBus);
+      source.start();
+    } else {
+      synthesize(ctx, name);
+    }
+    if (DUCKING.has(name)) duck(ctx);
+  }
+
   function applyMute(nextMuted) {
     muted = Boolean(nextMuted);
     writeMuted(muted);
     if (ctx) master.gain.setTargetAtTime(muted ? 0 : 1, ctx.currentTime, 0.01);
+    claimAudioSession();
+    if (!muted) ensureContext();
     syncMusic();
+    notify();
     return muted;
   }
 
   let playingTheme = null;
   function syncMusic() {
-    const audible = !muted && volume("musicVolume", 0.45) > 0;
-    const next = audible ? wantedTheme : null;
+    if (muted || !ctx) {
+      if (playingTheme) music.stop();
+      playingTheme = null;
+      return;
+    }
+    loadBank("ui");
+    if (wantedTheme) loadBank(wantedTheme);
+    const next = volume("musicVolume", 0.45) > 0 ? wantedTheme : null;
     if (next === playingTheme) return;
     playingTheme = next;
     if (next) music.start(next);
@@ -287,28 +405,44 @@ export function createSound({ settings } = {}) {
 
   settings?.subscribe?.(() => {
     if (ctx) {
-      ctx.sfxBus.gain.setTargetAtTime(volume("sfxVolume", 0.8), ctx.currentTime, 0.02);
-      musicVolume.gain.setTargetAtTime(volume("musicVolume", 0.45), ctx.currentTime, 0.02);
+      ctx.sfxBus.gain.setTargetAtTime(sfxLevel(), ctx.currentTime, 0.02);
+      musicVolume.gain.setTargetAtTime(musicLevel(), ctx.currentTime, 0.02);
     }
     syncMusic();
+  });
+
+  // Nothing should play from a tab nobody is looking at.
+  globalThis.document?.addEventListener?.("visibilitychange", () => {
+    if (!ctx) return;
+    if (document.hidden) ctx.suspend?.().catch(() => {});
+    else if (!muted) ensureContext();
   });
 
   return {
     play(name) {
       if (muted || !name) return;
       try {
-        const audioCtx = ensureContext();
-        if (!audioCtx) return;
-        driftCents = DRIFTING.has(name) ? (Math.random() * 2 - 1) * DRIFT_CENTS : 0;
-        synthesize(audioCtx, name);
-        if (DUCKING.has(name)) duck(audioCtx);
+        if (!ensureContext()) return;
+        if (ctx.state === "running") playNow(name);
+        // Queued on a stopped clock, sounds would all burst out at once later.
+        else pending = { name, at: performance.now() };
       } catch {
         // Never break gameplay due to audio errors
       }
     },
     /** Browsers only allow audio after a gesture; call this from one. */
     unlock() {
-      if (!muted) ensureContext();
+      if (muted) return;
+      ensureContext();
+      syncMusic();
+    },
+    /** "muted", "locked" (the browser is waiting for a tap) or "on". */
+    status() {
+      if (muted) return "muted";
+      return getAudioContextCtor() && ctx?.state !== "running" ? "locked" : "on";
+    },
+    onStatusChange(listener) {
+      listeners.add(listener);
     },
     startMusic(theme) {
       wantedTheme = theme;
