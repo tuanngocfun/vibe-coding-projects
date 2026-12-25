@@ -104,8 +104,11 @@ function createApp() {
     document.documentElement.classList.toggle("no-scanlines", !settings.get("scanlines"));
   }
   applyDisplaySettings();
+  let stillDemos = settings.get("reduceMotion");
   settings.subscribe(() => {
     applyDisplaySettings();
+    if (settings.get("reduceMotion") === stillDemos) return;
+    stillDemos = settings.get("reduceMotion");
     if (screen === "hub") startAttract();
   });
 
@@ -126,7 +129,7 @@ function createApp() {
   }
 
   function renderSettingsButton() {
-    return `<button type="button" class="bar-btn" data-action="open-settings" aria-haspopup="dialog">${ICON_SETTINGS}<span class="settings-label">Settings</span></button>`;
+    return `<button type="button" class="bar-btn" data-action="open-settings" aria-haspopup="dialog" aria-label="Settings">${ICON_SETTINGS}<span class="settings-label">Settings</span></button>`;
   }
 
   function bindBarButtons() {
@@ -352,6 +355,8 @@ function createApp() {
         }
       };
       activeModule = mod.mount(container, ctx) ?? null;
+      // Settings may have been opened while the game was still loading.
+      if (settingsPanel.isOpen()) activeModule?.pause?.();
       sound.startMusic(game.music);
     } catch (err) {
       if (token !== navToken) return;

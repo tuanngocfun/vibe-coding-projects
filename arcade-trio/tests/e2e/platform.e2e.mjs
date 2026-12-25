@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spyTetris } from "./engine-spy.mjs";
 
 const STATS_STORAGE_KEY = "arcade-trio:stats:v1";
 const MUTE_STORAGE_KEY = "arcade-trio:muted";
@@ -606,4 +607,105 @@ export async function runPlatformE2E({ baseUrl, runWithErrorGuards }) {
       allowConsoleError: (text) => text.includes("Failed to load tetris:")
     }
   );
+
+  for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    await runWithErrorGuards(`Platform Settings keeps keys away from the page at ${viewport.width}px`, { viewport }, async (page) => {
+      const dialog = page.locator("dialog.settings-dialog");
+      const settingsButton = page.getByRole("button", { name: "Settings", exact: true });
+      const focusInDialog = () => page.evaluate(() => Boolean(document.activeElement.closest("dialog")));
+
+      await page.goto(baseUrl, { waitUntil: "networkidle" });
+      assert.equal(await settingsButton.count(), 1, "Settings needs an accessible name even when its label is hidden");
+      await settingsButton.click();
+      assert.equal(await focusInDialog(), true, "Opening with a pointer must move focus into the dialog");
+      await page.keyboard.press("1");
+      assert.equal(await dialog.isVisible(), true, "Hub shortcuts must not work behind the dialog");
+      assert.equal(await page.locator('[data-screen="hub"]').count(), 1);
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "hidden" });
+
+      await settingsButton.focus();
+      await page.keyboard.press("Enter");
+      await dialog.waitFor({ state: "visible" });
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "hidden" });
+      assert.equal(
+        await page.evaluate(() => document.activeElement.dataset.action),
+        "open-settings",
+        "Keyboard users must return to the button they came from"
+      );
+
+      await page.goto(`${baseUrl}/play/tetris`, { waitUntil: "networkidle" });
+      await page.locator('[data-testid="tetris-canvas"]').waitFor({ state: "visible" });
+      await spyTetris(page, ["tick", "restart", "hardDrop"]);
+      await page.keyboard.press("Space");
+      const score = await page.evaluate(() => window.__engine.score);
+      assert.ok(score > 0);
+      await settingsButton.click();
+      await page.keyboard.press("KeyR");
+      // Clicking plain text inside the dialog drops focus to the page body.
+      await page.locator("#settings-title").click();
+      await page.keyboard.press("KeyR");
+      await page.keyboard.press("KeyP");
+      assert.deepEqual(
+        await page.evaluate(() => [window.__calls.restart, window.__engine.score, window.__engine.paused]),
+        [0, score, true],
+        "Typing behind an open dialog must not cost the player their run"
+      );
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "hidden" });
+      await page.keyboard.press("Space");
+      assert.equal(await dialog.isVisible(), false, "Space after a pointer visit must not reopen Settings");
+    });
+  }
+
+  await runWithErrorGuards("Platform Settings opened during loading pauses the game that arrives", {
+    viewport: { width: 1280, height: 800 }
+  }, async (page) => {
+    for (const [id, file, overlay] of [
+      ["tetris", "tetrisView.js", '[data-role="pause-overlay"]'],
+      ["alien-shooter", "alienView.js", '[data-testid="alien-paused-overlay"]']
+    ]) {
+      let release;
+      const held = new Promise((resolve) => { release = resolve; });
+      await page.route(`**/${file}*`, async (route) => {
+        await held;
+        await route.continue();
+      });
+      await page.goto(`${baseUrl}/`, { waitUntil: "load" });
+      await page.waitForFunction((gameId) => Boolean(document.querySelector(`[data-launch="${gameId}"]`)), id);
+      await page.locator(`[data-launch="${id}"]`).click();
+      await page.locator('[data-action="open-settings"]').click();
+      release();
+      await page.locator(overlay).waitFor({ state: "attached" });
+      await sleep(250);
+      assert.equal(await page.locator(overlay).evaluate((el) => el.hidden), false, `${id} must not run behind Settings`);
+      assert.equal(await page.locator("dialog.settings-dialog").isVisible(), true);
+    }
+  });
+
+  await runWithErrorGuards("Platform Settings restarts the cabinet demos only for motion changes", {
+    viewport: { width: 1280, height: 800 }
+  }, async (page) => {
+    await page.addInitScript(() => {
+      window.__demoMounts = 0;
+      const width = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, "width");
+      Object.defineProperty(HTMLCanvasElement.prototype, "width", {
+        ...width,
+        set(value) {
+          if (this.dataset.attract) window.__demoMounts += 1;
+          width.set.call(this, value);
+        }
+      });
+    });
+    await page.goto(baseUrl, { waitUntil: "networkidle" });
+    await page.waitForFunction(() => window.__demoMounts === 3);
+    await page.locator('[data-action="open-settings"]').click();
+    await page.locator('[data-setting="musicVolume"]').fill("20");
+    await page.locator('[data-setting="blockSymbols"]').check();
+    await sleep(150);
+    assert.equal(await page.evaluate(() => window.__demoMounts), 3, "Unrelated settings must leave the demos running");
+    await page.locator('[data-setting="reduceMotion"]').check();
+    await page.waitForFunction(() => window.__demoMounts === 6);
+  });
 }

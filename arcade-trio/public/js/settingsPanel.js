@@ -65,8 +65,12 @@ export function createSettingsPanel({ settings, sound, onOpen }) {
   dialog.addEventListener("change", (event) => {
     if (event.target.dataset.setting === "sfxVolume") sound.play("powerup");
   });
-  // The games listen on window; nothing typed in here may reach them.
-  dialog.addEventListener("keydown", (event) => event.stopPropagation());
+  // The hub and the games listen for keys on window and document. Stop keys at
+  // the top while the dialog is open: a click on its plain text moves focus to
+  // the page body, so guarding the dialog element alone would let them through.
+  window.addEventListener("keydown", (event) => {
+    if (dialog.open) event.stopPropagation();
+  }, { capture: true });
   dialog.addEventListener("click", (event) => {
     if (event.target === dialog) dialog.close();
   });
@@ -79,8 +83,13 @@ export function createSettingsPanel({ settings, sound, onOpen }) {
     open(event) {
       onOpen?.();
       sync();
-      dialog.showModal();
+      // Before showModal, which moves focus inside and remembers where to return
+      // it: to the button for keyboard users, to the game after a pointer click.
       releasePointerFocus(event);
+      dialog.showModal();
+    },
+    isOpen() {
+      return dialog.open;
     },
     close() {
       if (dialog.open) dialog.close();
