@@ -1,23 +1,29 @@
-# Arcade Trio
+# After Hours Arcade
 
-Three classic browser games — **Tetris**, **Alien Shooter**, and **Chess** — unified in a single retro-modern arcade hub and served from a lightweight **Cloudflare Worker** with static asset hosting.
+Seven browser games — **Tetris**, **Alien Shooter**, **Chess**, **Tidewall**, **Glide Hockey**, **Signwright** and **Quarter Turn** — unified in a single retro-modern arcade hub and served from a lightweight **Cloudflare Worker** with static asset hosting.
+
+The project began as *Arcade Trio*. The folder, Worker name, web address, health-check name and saved-data keys keep that name so existing links and records still work.
 
 - Zero frontend build step (native ES modules, HTML5 Canvas, and CSS)
 - Hub cabinets that play live demos on the real game engines
 - Synthesized Web Audio effects and original adaptive music, with a persistent mute toggle
 - Saved settings: music, effects and screen-shake levels, softer flashes, less motion, Tetris symbols, scanlines and control hints
-- 12 tokens to earn across the three games
+- 24 tokens to earn across the seven games
 - Automatic high-score and match-record persistence via `localStorage` on the current browser and origin (not accounts, cloud sync, or a shared leaderboard)
-- SPA deep-linking (`/`, `/play/tetris`, `/play/alien-shooter`, `/play/chess`) with security headers and JSON API endpoints (`/api/health`, `/api/games`)
+- SPA deep-linking (`/`, `/play/<game>`) with security headers and JSON API endpoints (`/api/health`, `/api/games`)
 - Responsive desktop and mobile layouts
 
 ## Play online
 
-**[Launch Arcade Trio](https://arcade-trio.tuanngoccs50.workers.dev/)** — the public production release is hosted on Cloudflare Workers. No installation or account is required.
+**[Launch After Hours Arcade](https://arcade-trio.tuanngoccs50.workers.dev/)** — the public production release is hosted on Cloudflare Workers. No installation or account is required.
 
 - [Tetris](https://arcade-trio.tuanngoccs50.workers.dev/play/tetris)
 - [Alien Shooter](https://arcade-trio.tuanngoccs50.workers.dev/play/alien-shooter)
 - [Chess](https://arcade-trio.tuanngoccs50.workers.dev/play/chess)
+- [Tidewall](https://arcade-trio.tuanngoccs50.workers.dev/play/tidewall)
+- [Glide Hockey](https://arcade-trio.tuanngoccs50.workers.dev/play/glide-hockey)
+- [Signwright](https://arcade-trio.tuanngoccs50.workers.dev/play/signwright)
+- [Quarter Turn](https://arcade-trio.tuanngoccs50.workers.dev/play/quarter-turn)
 
 High scores and match records are stored in your browser, not a shared online leaderboard.
 
@@ -56,9 +62,40 @@ Casual 8×8 chess with both local AI and two-player pass-and-play modes. Threefo
 - **Modes & AI**: `vs AI` (Easy depth-1, Medium depth-2, Hard depth-3 with quiescence search, Expert time-limited iterative deepening), all in a background worker, or two players at one board.
 - **Controls**: Drag a piece, or click/tap it and then a highlighted square. On a keyboard, move with the arrow keys and select with `Enter` or `Space`.
 
+### 4. Tidewall (`/play/tidewall`)
+
+An endless runner. A lighthouse keeper runs along a sea wall with the tide close behind.
+
+- **Features**: three lanes, real corners, crates and gaps to jump, nets to slide under, winches to go round, glass floats to gather, a life buoy that forgives one mistake and a whistle that pushes the tide back. A stumble lets the water gain on you. The course always leaves a way through; a test runner checks this over many random courses.
+- **Controls**: `←` / `→` change lane or turn at a corner · `↑` / `Space` jump · `↓` slide · `P` pause · `R` restart. On touch, swipe in the same directions.
+
+### 5. Glide Hockey (`/play/glide-hockey`)
+
+Air hockey, first to seven. Eight hits in a row make the puck hot, and a goal with a hot puck counts double.
+
+- **Modes**: three AI levels, or two players on one screen. The table lies sideways on wide screens and upright on phones.
+- **Controls**: mouse, or drag on your half. Keyboard: `W` `A` `S` `D` for player one, arrow keys for player two (either set works alone) · `P` pause · `R` restart.
+
+### 6. Signwright (`/play/signwright`)
+
+A rule-pushing puzzle in a neon sign workshop. A thing followed by a verb is a rule: `CRATE ROLLS`, `WALL BLOCKS`. Rules read left to right or top to bottom, and only lit signs are true. Push the tiles to change what is true.
+
+- **Verbs**: walks, rolls, blocks, shines (reach it to finish), shorts (burns out with whatever touches it), swaps (step on it to trade kinds everywhere).
+- **Levels**: ten, all solved by a breadth-first solver in the unit tests.
+- **Controls**: arrow keys or `W` `A` `S` `D`, or swipe · `Z` undo · `R` restart.
+
+### 7. Quarter Turn (`/play/quarter-turn`)
+
+A lamplighter crosses impossible buildings. If two paths look joined, they are joined, so turn the building until they do. Light every lamp, then reach the door. Pale stone marks where you can walk now.
+
+- **Levels**: eight buildings, some with a brass block to ride. Tests prove that each can be finished, that none can be finished without an illusion, and that the turn target shown is the true minimum.
+- **Controls**: click or tap pale stone, or use the arrow keys · `Q` / `E`, the buttons or a sideways swipe turn the building · `Space` ride the brass block · `Z` undo · `R` restart.
+
+Tidewall, Glide Hockey, Signwright and Quarter Turn are original games in familiar genres, with their own rules text, levels, characters, art and music.
+
 ### Hub Shortcuts
 
-From `/` (the hub), press `1` for Tetris, `2` for Alien Shooter, or `3` for Chess. Use the top bar inside any game to switch titles, toggle sound, open settings, or return to the hub. Opening settings pauses Tetris and Alien Shooter; Chess has no clock, so it carries on.
+From `/` (the hub), press `1` to `7` to open a game. Use the top bar inside any game to switch titles, toggle sound, open settings, or return to the hub. Opening settings pauses Tetris, Alien Shooter, Tidewall and Glide Hockey; Chess and the two puzzle games have no clock, so they carry on.
 
 ## Architecture
 
@@ -71,24 +108,31 @@ arcade-trio/
 │   │   ├── app.js              # Router, game loader, shared top bar
 │   │   ├── hub.js              # Cabinets, records and token tray
 │   │   ├── attract.js, bots.js # Live cabinet demos and the players that drive them
+│   │   ├── stage.js            # Frame shared by the four newer games: sizing, loop, pause, keys, results
+│   │   ├── levels.js           # Level buttons shared by the puzzle games
 │   │   ├── sound.js, music.js  # Web Audio effects, mute preference and adaptive music
 │   │   ├── settings.js, settingsPanel.js  # Saved preferences and their dialog
 │   │   ├── tokens.js, toast.js, coach.js  # Tokens, notices and control hints
 │   │   └── storage.js, persist.js         # localStorage records and safe read/write
 │   ├── fonts/                  # Bungee and Barlow Semi Condensed (SIL OFL, licences included)
-│   ├── styles/hub.css          # Shared theme, hub and settings dialog
+│   ├── styles/                 # hub.css (theme, hub, settings) and stage.css (newer games)
 │   └── games/
 │       ├── tetris/             # tetrisEngine.js, tetrisView.js, tetrisArt.js, tetris.css
 │       ├── alien-shooter/      # alienEngine.js, alienView.js, alienArt.js, alien.css
-│       └── chess/              # chessEngine.js, chessAI.js, chessWorker.js, chessBrain.js,
-│                               # chessSave.js, chessPieces.js, chessView.js, chess.css
+│       ├── chess/              # chessEngine.js, chessAI.js, chessWorker.js, chessBrain.js,
+│       │                       # chessSave.js, chessPieces.js, chessView.js, chess.css
+│       ├── tidewall/           # tidewallEngine.js, tidewallView.js, tidewallArt.js, tidewall.css
+│       ├── glide-hockey/       # hockeyEngine.js, hockeyView.js, hockeyArt.js, hockey.css
+│       ├── signwright/         # signwrightEngine.js, signwrightLevels.js, signwrightView.js, signwrightArt.js
+│       └── quarter-turn/       # quarterEngine.js, quarterLevels.js, quarterView.js, quarterArt.js
 ├── src/
 │   └── worker.js               # Cloudflare Worker: /api/health, /api/games, 404 API, SPA fallback + headers
 ├── tests/
-│   ├── unit/                   # 72 Node tests (17 Tetris, 23 Alien, 18 Chess, 5 Settings, 4 Storage, 3 demos, 2 E2E readiness)
+│   ├── unit/                   # 102 Node tests: every engine, level and solver, settings, storage, demos and catalogue
 │   ├── worker.test.js          # 11 Worker route & security-header tests
-│   ├── e2e.mjs                 # Modular Playwright Chromium E2E runner against live wrangler dev (39 scenarios)
-│   └── e2e/                    # platform.e2e.mjs, tetris.e2e.mjs, alien.e2e.mjs, chess.e2e.mjs, regressions.e2e.mjs
+│   ├── e2e.mjs                 # Modular Playwright Chromium E2E runner against live wrangler dev (49 scenarios)
+│   └── e2e/                    # platform.e2e.mjs, tetris.e2e.mjs, alien.e2e.mjs, chess.e2e.mjs,
+│                               # action.e2e.mjs, puzzles.e2e.mjs, regressions.e2e.mjs
 ├── wrangler.jsonc              # Cloudflare Workers config
 └── package.json
 ```
@@ -100,10 +144,10 @@ Each game strictly separates pure, testable simulation logic (`*Engine.js`, `che
 | Route | Method | Behavior |
 | --- | --- | --- |
 | `/api/health` | `GET`, `HEAD` | Returns `200` JSON `{ ok: true, service: "arcade-trio", games, timestamp }` |
-| `/api/games` | `GET`, `HEAD` | Returns `200` JSON array of the 3 game metadata objects |
+| `/api/games` | `GET`, `HEAD` | Returns `200` JSON array of the 7 game metadata objects |
 | `/api/*` | Any | Returns `404` JSON `{ error: "Not Found" }` |
 | Static assets | `GET`, `HEAD` | Served directly from `public/` by Workers Static Assets, with headers set via `public/_headers` |
-| `/`, `/play`, the three named game routes (with optional trailing slash) | `GET`, `HEAD` | Serves the SPA shell with `X-Content-Type-Options: nosniff` and `Referrer-Policy: strict-origin-when-cross-origin` |
+| `/`, `/play`, the seven named game routes (with optional trailing slash) | `GET`, `HEAD` | Serves the SPA shell with `X-Content-Type-Options: nosniff` and `Referrer-Policy: strict-origin-when-cross-origin` |
 | Unknown page or missing asset | `GET`, `HEAD` | Returns `404` instead of the HTML shell |
 | Non-API routes | Other (`POST`, etc.) | Returns `405 Method Not Allowed` with `Allow: GET, HEAD` |
 
@@ -125,9 +169,9 @@ Open `http://127.0.0.1:8787`.
 
 ```bash
 cd arcade-trio
-npm run test:unit     # 72 unit/mock tests
+npm run test:unit     # 102 unit/mock tests
 npm run test:worker   # 11 Worker route & security-header tests
-npm run test:e2e      # 39 Playwright Chromium E2E scenarios against live wrangler dev
+npm run test:e2e      # 49 Playwright Chromium E2E scenarios against live wrangler dev
 npm test              # Runs unit, worker, and E2E suites sequentially
 ```
 
@@ -137,7 +181,7 @@ Verify Cloudflare Workers bundling without deploying:
 ./node_modules/.bin/wrangler deploy --dry-run
 ```
 
-If using a preinstalled Chromium binary for Playwright E2E, set `CHROMIUM_PATH` (and `LD_LIBRARY_PATH` if needed) before running `npm run test:e2e`. The modular E2E suite (`tests/e2e.mjs` + `tests/e2e/{platform,tetris,alien,chess,regressions}.e2e.mjs`) starts a live local Wrangler server on an OS-assigned port, waits for readiness from its spawned child process, and covers desktop (`1280×800`), emulated touch mobile portrait (`390×844`) and landscape (`844×390`), accessibility, storage recovery, module retry/XSS safety, animation-loop/interval leak checks, and live `wrangler dev` routes; mobile checks use Chromium touch emulation rather than physical-device certification.
+If using a preinstalled Chromium binary for Playwright E2E, set `CHROMIUM_PATH` (and `LD_LIBRARY_PATH` if needed) before running `npm run test:e2e`. The modular E2E suite (`tests/e2e.mjs` + `tests/e2e/{platform,tetris,alien,chess,action,puzzles,regressions}.e2e.mjs`) starts a live local Wrangler server on an OS-assigned port, waits for readiness from its spawned child process, and covers desktop (`1280×800`), emulated touch mobile portrait (`390×844`) and landscape (`844×390`), accessibility, storage recovery, module retry/XSS safety, animation-loop/interval leak checks, and live `wrangler dev` routes; mobile checks use Chromium touch emulation rather than physical-device certification.
 
 **Earlier verification (24 December 2026).** The counts in this section describe the suites before the UX update. The authoring-agent report for revision `e9eacd89d61a77d8f8587640d2c79212e5757b73` records successful clean verification on gpu-a240 (Chrome for Testing 159.0.8154.6, Wrangler 4.177.0): 41/41 unit tests, 11/11 Worker mocks, dry-run bundling, and 17/17 Chromium E2E scenarios. This is historical reported evidence for that revision, not an independent browser replay of the subsequent review fixes.
 
@@ -145,7 +189,7 @@ The subsequent review added a single-activation touch regression mock, an explic
 
 ## Free Cloudflare Workers Deployment Guide
 
-Arcade Trio fits comfortably within the **Cloudflare Workers Free plan**, which includes **unlimited static asset requests** and **100,000 Worker requests/day** on a free `*.workers.dev` subdomain.
+After Hours Arcade fits comfortably within the **Cloudflare Workers Free plan**, which includes **unlimited static asset requests** and **100,000 Worker requests/day** on a free `*.workers.dev` subdomain.
 
 ### Option A — Deploy via CLI
 
@@ -168,4 +212,4 @@ Wrangler reads `wrangler.jsonc`, uploads the static files in `./public`, deploys
    - **Project name**: `arcade-trio` (matches the Wrangler configuration)
    - **Build command**: leave empty (there is no frontend compilation step; dependencies are installed automatically)
    - **Deploy command**: `npm run deploy`
-5. Click **Save and Deploy**. Every push to the selected branch will automatically redeploy Arcade Trio.
+5. Click **Save and Deploy**. Every push to the selected branch will automatically redeploy the arcade.
