@@ -120,12 +120,13 @@ export function mount(container, ctx = {}) {
   let floatingText = null;
   let clock = 0;
 
-  // Held keys, repeated by the frame loop
-  let heldLeft = false;
-  let heldRight = false;
+  // Held keys per action, repeated by the frame loop. Left and A do the same
+  // thing and may overlap, so each is tracked on its own.
+  const heldLeft = new Set();
+  const heldRight = new Set();
   let slideDir = 0;
   let slideTimer = 0;
-  let heldDown = false;
+  const heldDown = new Set();
   let softTimer = 0;
 
   // Sizing state
@@ -759,10 +760,11 @@ export function mount(container, ctx = {}) {
   }
 
   function releaseKeys() {
-    heldLeft = false;
-    heldRight = false;
-    heldDown = false;
+    heldLeft.clear();
+    heldRight.clear();
+    heldDown.clear();
     slideDir = 0;
+    stopTouchRepeat();
   }
 
   function startGame(mode) {
@@ -785,6 +787,7 @@ export function mount(container, ctx = {}) {
 
   function pauseGame() {
     if (!mounted) return;
+    advance(performance.now());
     releaseKeys();
     const st = engine.getState();
     if (st.paused || st.gameOver) return;
@@ -802,7 +805,7 @@ export function mount(container, ctx = {}) {
         if (!moved) break;
       }
     }
-    if (heldDown) {
+    if (heldDown.size > 0) {
       softTimer -= dtMs;
       while (softTimer <= 0) {
         softTimer += SOFT_DROP_MS;
@@ -813,6 +816,7 @@ export function mount(container, ctx = {}) {
 
   function performAction(action) {
     if (!mounted) return;
+    advance(performance.now());
 
     if (action === "restart") {
       startGame(engine.mode);
@@ -832,7 +836,7 @@ export function mount(container, ctx = {}) {
     if (action === "pause") {
       const st = engine.getState();
       if (st.gameOver) return;
-      engine.togglePause();
+      if (engine.togglePause()) releaseKeys();
       playSound("click");
       renderAll();
       return;
@@ -925,15 +929,14 @@ export function mount(container, ctx = {}) {
   const isDownKey = ({ code, key }) => code === "ArrowDown" || code === "KeyS" || key === "s" || key === "S";
 
   function onKeyUp(event) {
-    if (isDownKey(event)) heldDown = false;
-    const left = isLeftKey(event);
-    if (!left && !isRightKey(event)) return;
-    if (left) heldLeft = false;
-    else heldRight = false;
-    // Releasing one direction hands over to the other if it is still down.
-    const next = heldLeft ? -1 : heldRight ? 1 : 0;
-    if (next !== slideDir) slideTimer = DAS_MS;
-    slideDir = next;
+    if (!mounted) return;
+    advance(performance.now());
+    for (const held of [heldLeft, heldRight, heldDown]) held.delete(event.code);
+    // Keep sliding while any key for this direction is down; otherwise hand
+    // over to the other direction if that one is still held.
+    if ((slideDir < 0 ? heldLeft : heldRight).size > 0) return;
+    slideDir = heldLeft.size > 0 ? -1 : heldRight.size > 0 ? 1 : 0;
+    slideTimer = DAS_MS;
   }
 
   function onKeyDown(event) {
@@ -963,19 +966,20 @@ export function mount(container, ctx = {}) {
     }
 
     if (event.repeat) return;
+    advance(performance.now());
 
     if (isLeftKey(event)) {
-      heldLeft = true;
+      heldLeft.add(code);
       slideDir = -1;
       slideTimer = DAS_MS;
       performAction("left");
     } else if (isRightKey(event)) {
-      heldRight = true;
+      heldRight.add(code);
       slideDir = 1;
       slideTimer = DAS_MS;
       performAction("right");
     } else if (isDownKey(event)) {
-      heldDown = true;
+      heldDown.add(code);
       softTimer = SOFT_DROP_MS;
       performAction("soft-drop");
     } else if (code === "ArrowUp" || code === "KeyX" || key === "x" || key === "X") {
@@ -1102,26 +1106,37 @@ export function mount(container, ctx = {}) {
   window.addEventListener("pointercancel", onGlobalPointerEnd);
   document.addEventListener("visibilitychange", onVisibilityChange);
 
+  /**
+   * Bring the game up to `now`. Runs every frame and before each input, so the
+   * Sprint clock covers all active time up to the exact key press. Hitstop
+   * holds the effects only, never the clock or the piece.
+   */
+  function advance(now) {
+    if (lastFrameTime === 0) return;
+    // A frame's timestamp can be slightly older than an input handled before it.
+    const rawDt = Math.max(0, now - lastFrameTime);
+    lastFrameTime += rawDt;
+    const dtMs = Math.min(100, rawDt);
+
+    const scoreBefore = engine.score;
+    engine.addElapsed(rawDt - dtMs);
+    repeatHeldKeys(dtMs);
+    const tickResult = engine.tick(dtMs);
+    if (tickResult.events.length > 0) {
+      handleEngineEvents(tickResult.events, engine.getState());
+    } else if (engine.score !== scoreBefore) {
+      persistIfNeeded(engine.getState(), false);
+    }
+    if (engine.paused) return;
+    const held = Math.min(hitstop, dtMs);
+    hitstop -= held;
+    updateEffects(dtMs - held);
+  }
+
   function frame(now) {
     if (!mounted) return;
     if (lastFrameTime === 0) lastFrameTime = now;
-    const rawDt = now - lastFrameTime;
-    lastFrameTime = now;
-    const dtMs = Math.min(100, Math.max(0, rawDt));
-
-    if (hitstop > 0) {
-      hitstop -= dtMs;
-    } else {
-      const scoreBefore = engine.score;
-      repeatHeldKeys(dtMs);
-      const tickResult = engine.tick(dtMs);
-      if (tickResult.events.length > 0) {
-        handleEngineEvents(tickResult.events, engine.getState());
-      } else if (engine.score !== scoreBefore) {
-        persistIfNeeded(engine.getState(), false);
-      }
-      if (!engine.paused) updateEffects(dtMs);
-    }
+    advance(now);
     applyShake();
     renderAll();
 

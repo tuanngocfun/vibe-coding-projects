@@ -442,3 +442,31 @@ test("Sprint holds gravity steady, finishes at 40 lines, and reports the elapsed
   assert.equal(engine.getState().completed, false);
   assert.equal(engine.restart({ mode: "marathon" }).mode, "marathon");
 });
+
+test("elapsed time does not depend on how frames split it, even across locks", () => {
+  function run(slices) {
+    const engine = new TetrisEngine({ rng: createSeededRng(3), mode: "sprint" });
+    forceCurrentPiece(engine, "O", 3, 18, 0);
+    engine.lockTimer = 490;
+    for (const slice of slices) engine.tick(slice);
+    const { elapsedMs, current } = engine.getState();
+    return { elapsedMs, y: current.y, dropTimer: engine.dropTimer };
+  }
+  assert.deepEqual(run([100]), { ...run([10, 90]), elapsedMs: 100 });
+  assert.deepEqual(run([100]), run(Array(100).fill(1)));
+  assert.equal(run([1500]).elapsedMs, 1500);
+});
+
+test("a Sprint that finishes inside a frame keeps the exact finish time", () => {
+  for (const slices of [[100], [10, 90], [4, 96]]) {
+    const engine = new TetrisEngine({ rng: createSeededRng(8), mode: "sprint" });
+    engine.lines = SPRINT_GOAL_LINES - 1;
+    fillRows(engine, [19], 9);
+    forceCurrentPiece(engine, "I", 7, 16, 1);
+    engine.lockTimer = 490;
+    engine.elapsedMs = 60_000;
+    const events = slices.flatMap((slice) => engine.tick(slice).events);
+    assert.deepEqual(events.at(-1), { type: "complete", elapsedMs: 60_010 });
+    assert.equal(engine.elapsedMs, 60_010);
+  }
+});

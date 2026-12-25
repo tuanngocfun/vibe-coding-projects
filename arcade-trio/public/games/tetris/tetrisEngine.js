@@ -657,6 +657,11 @@ export class TetrisEngine {
     return this.paused;
   }
 
+  /** Count time the player spent on a slow frame without moving the piece for it. */
+  addElapsed(ms) {
+    if (this.canAct() && ms > 0) this.elapsedMs += ms;
+  }
+
   tick(dtMs) {
     const events = [];
     const dt = Number(dtMs);
@@ -695,6 +700,7 @@ export class TetrisEngine {
           this.elapsedMs += remaining;
           break;
         }
+        remaining -= untilLock;
         this.elapsedMs += untilLock;
         const lockResult = this.lockCurrentPiece();
         locked = true;
@@ -704,7 +710,6 @@ export class TetrisEngine {
         }
         scoreDelta += lockResult.scoreDelta;
         events.push(...lockResult.events);
-        break;
       }
     }
 
