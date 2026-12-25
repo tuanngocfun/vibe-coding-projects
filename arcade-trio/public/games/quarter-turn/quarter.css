@@ -1,0 +1,57 @@
+.quarter-view {
+  --frame: #2c3166;
+}
+
+.turn-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.turn-buttons .key-btn {
+  padding-inline: 8px;
+  white-space: nowrap;
+}
+
+.turn-buttons [data-action="ride"] {
+  grid-column: 1 / -1;
+}
+
+.turn-buttons [hidden] {
+  display: none;
+}
+
+.walk-pad {
+  display: none;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.walk-pad .key-btn {
+  min-width: 44px;
+  font-size: 1.2rem;
+  line-height: 1;
+}
+
+/* Fingers get step-by-step walking too; some tiles are hidden and cannot be tapped. */
+@media (any-pointer: coarse), (max-width: 760px) {
+  .walk-pad {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+}
+
+@media (max-width: 760px) {
+  .turn-buttons {
+    grid-template-columns: 1fr 1.35fr 1fr;
+  }
+
+  .walk-pad {
+    grid-column: 2;
+  }
+}
+
+.quarter-view .quarter-levels {
+  grid-template-columns: repeat(4, 1fr);
+}

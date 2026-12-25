@@ -3,7 +3,7 @@ import { spyTetris } from "./engine-spy.mjs";
 
 const STATS_STORAGE_KEY = "arcade-trio:stats:v1";
 const MUTE_STORAGE_KEY = "arcade-trio:muted";
-const EXPECTED_GAME_IDS = ["tetris", "alien-shooter", "chess"];
+const EXPECTED_GAME_IDS = ["tetris", "alien-shooter", "chess", "tidewall", "glide-hockey", "signwright", "quarter-turn"];
 const XSS_PAYLOAD = "<img src=x onerror='window.__xss=1'>Boom";
 
 function sleep(ms) {
@@ -101,7 +101,7 @@ async function runHttpChecks(baseUrl) {
   assertSecurityHeaders(gamesRes, "GET /api/games");
   const games = await gamesRes.json();
   assert.ok(Array.isArray(games), "games response must be an array");
-  assert.equal(games.length, 3, "games array length");
+  assert.equal(games.length, EXPECTED_GAME_IDS.length, "games array length");
   assert.deepEqual(games.map((g) => g.id), EXPECTED_GAME_IDS, "games IDs");
 
   // 404 responses
@@ -699,13 +699,13 @@ export async function runPlatformE2E({ baseUrl, runWithErrorGuards }) {
       });
     });
     await page.goto(baseUrl, { waitUntil: "networkidle" });
-    await page.waitForFunction(() => window.__demoMounts === 3);
+    await page.waitForFunction(() => window.__demoMounts === 7);
     await page.locator('[data-action="open-settings"]').click();
     await page.locator('[data-setting="musicVolume"]').fill("20");
     await page.locator('[data-setting="blockSymbols"]').check();
     await sleep(150);
-    assert.equal(await page.evaluate(() => window.__demoMounts), 3, "Unrelated settings must leave the demos running");
+    assert.equal(await page.evaluate(() => window.__demoMounts), 7, "Unrelated settings must leave the demos running");
     await page.locator('[data-setting="reduceMotion"]').check();
-    await page.waitForFunction(() => window.__demoMounts === 6);
+    await page.waitForFunction(() => window.__demoMounts === 14);
   });
 }

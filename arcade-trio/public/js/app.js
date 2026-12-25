@@ -40,6 +40,50 @@ const GAME_CATALOG = [
     description: "Four AI levels, or two players at one board.",
     demoLabel: "Morphy's 1858 Opera Game replaying on the cabinet screen",
     ctaLabel: "Play Chess"
+  },
+  {
+    id: "tidewall",
+    key: "4",
+    title: "Tidewall",
+    route: "/play/tidewall",
+    modulePath: "/games/tidewall/tidewallView.js",
+    music: "tidewall",
+    description: "Run the sea wall before the tide takes it.",
+    demoLabel: "Tidewall playing itself on the cabinet screen",
+    ctaLabel: "Play Tidewall"
+  },
+  {
+    id: "glide-hockey",
+    key: "5",
+    title: "Glide Hockey",
+    route: "/play/glide-hockey",
+    modulePath: "/games/glide-hockey/hockeyView.js",
+    music: "hockey",
+    description: "First to seven, against the AI or a friend.",
+    demoLabel: "Glide Hockey playing itself on the cabinet screen",
+    ctaLabel: "Play Glide Hockey"
+  },
+  {
+    id: "signwright",
+    key: "6",
+    title: "Signwright",
+    route: "/play/signwright",
+    modulePath: "/games/signwright/signwrightView.js",
+    music: "signwright",
+    description: "The signs are the rules. Push them around.",
+    demoLabel: "Signwright playing itself on the cabinet screen",
+    ctaLabel: "Play Signwright"
+  },
+  {
+    id: "quarter-turn",
+    key: "7",
+    title: "Quarter Turn",
+    route: "/play/quarter-turn",
+    modulePath: "/games/quarter-turn/quarterView.js",
+    music: "quarter",
+    description: "Turn the building until the paths join up.",
+    demoLabel: "Quarter Turn playing itself on the cabinet screen",
+    ctaLabel: "Play Quarter Turn"
   }
 ];
 
@@ -270,6 +314,10 @@ function createApp() {
         openGame(targetId, { pushState: true });
       });
     });
+    // The switcher scrolls when it runs out of room; keep the current game in sight.
+    const nav = root.querySelector(".switcher-nav");
+    const pill = nav.querySelector(".is-active");
+    nav.scrollLeft = pill.offsetLeft - nav.offsetLeft - (nav.clientWidth - pill.offsetWidth) / 2;
 
     bindBarButtons();
   }
@@ -309,7 +357,7 @@ function createApp() {
     if (pushState && window.location.pathname !== "/") {
       window.history.pushState({ screen: "hub" }, "", "/");
     }
-    document.title = "Arcade Trio — Tetris, Alien Shooter & Chess";
+    document.title = "After Hours Arcade — seven browser games";
     renderHub();
   }
 
@@ -327,7 +375,7 @@ function createApp() {
       window.history.pushState({ screen: "game", gameId: game.id }, "", game.route);
     }
 
-    document.title = `${game.title} — Arcade Trio`;
+    document.title = `${game.title} — After Hours Arcade`;
     renderGameShell(game);
 
     const container = root.querySelector("[data-game-container]");

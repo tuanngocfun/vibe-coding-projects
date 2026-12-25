@@ -7,6 +7,8 @@ import { runPlatformE2E } from "./e2e/platform.e2e.mjs";
 import { runTetrisE2E } from "./e2e/tetris.e2e.mjs";
 import { runAlienE2E } from "./e2e/alien.e2e.mjs";
 import { runChessE2E } from "./e2e/chess.e2e.mjs";
+import { runActionE2E } from "./e2e/action.e2e.mjs";
+import { runPuzzlesE2E } from "./e2e/puzzles.e2e.mjs";
 import { runRegressionE2E } from "./e2e/regressions.e2e.mjs";
 import { waitForDevServerReady } from "./e2e/server-ready.mjs";
 
@@ -176,6 +178,8 @@ async function run() {
       tetris: runTetrisE2E,
       alien: runAlienE2E,
       chess: runChessE2E,
+      action: runActionE2E,
+      puzzles: runPuzzlesE2E,
       regressions: runRegressionE2E
     };
     const requested = process.argv.slice(2);

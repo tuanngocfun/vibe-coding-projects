@@ -708,7 +708,7 @@ export function mount(container, ctx = {}) {
 
   async function copyPgn() {
     const status = engine.getStatus();
-    const name = (color) => (mode === "local" ? (color === "w" ? "White" : "Black") : color === humanColor ? "You" : `Arcade Trio AI (${DIFFICULTY_LABELS[difficulty]})`);
+    const name = (color) => (mode === "local" ? (color === "w" ? "White" : "Black") : color === humanColor ? "You" : `Arcade AI (${DIFFICULTY_LABELS[difficulty]})`);
     const result = !status.isGameOver ? "*" : status.isDraw ? "1/2-1/2" : status.winner === "w" ? "1-0" : "0-1";
     const pgn = toPgn(engine.getHistory(), { white: name("w"), black: name("b"), result });
     let copied = true;

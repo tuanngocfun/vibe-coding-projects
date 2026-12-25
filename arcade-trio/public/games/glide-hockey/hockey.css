@@ -1,0 +1,53 @@
+.hockey-view {
+  --frame: #4a2b12;
+}
+
+.hockey-score {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.hockey-score span {
+  padding: 8px 10px;
+  border-radius: 5px;
+  background: var(--room-raised);
+  border-bottom: 4px solid #5fe0b0;
+}
+
+.hockey-score .is-them {
+  border-bottom-color: #ff7f5c;
+}
+
+.hockey-score small,
+.hockey-score strong {
+  display: block;
+}
+
+.hockey-score small {
+  color: var(--ink-soft);
+  font-size: 0.92rem;
+}
+
+.hockey-score strong {
+  font-family: var(--font-sign);
+  font-weight: 400;
+  font-size: 1.9rem;
+  line-height: 1.1;
+}
+
+.hockey-note {
+  color: var(--ink-soft);
+  font-size: 0.95rem;
+  text-wrap: pretty;
+}
+
+.stage-segments[hidden] {
+  display: none;
+}
+
+@media (max-width: 760px), (max-height: 480px) {
+  .hockey-note {
+    display: none;
+  }
+}

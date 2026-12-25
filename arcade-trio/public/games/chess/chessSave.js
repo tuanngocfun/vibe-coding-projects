@@ -41,7 +41,7 @@ export function toPgn(history, { white, black, result, date = new Date() }) {
   const stamp = [date.getFullYear(), date.getMonth() + 1, date.getDate()]
     .map((part, i) => String(part).padStart(i === 0 ? 4 : 2, "0"))
     .join(".");
-  const tags = [["Event", "Arcade Trio"], ["Site", "Arcade Trio"], ["Date", stamp], ["Round", "-"], ["White", white], ["Black", black], ["Result", result]];
+  const tags = [["Event", "After Hours Arcade"], ["Site", "After Hours Arcade"], ["Date", stamp], ["Round", "-"], ["White", white], ["Black", black], ["Result", result]];
   const text = [
     ...history.map((move, i) => (i % 2 === 0 ? `${i / 2 + 1}. ${move.san}` : move.san)),
     result

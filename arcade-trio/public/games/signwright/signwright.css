@@ -1,0 +1,25 @@
+.signwright-view {
+  --frame: #4b3a35;
+}
+
+.verb-key dl div {
+  align-items: baseline;
+}
+
+.verb-key dt {
+  color: #7df0c4;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.verb-key dd {
+  flex: 1;
+  color: var(--ink-soft);
+  font-size: 0.92rem;
+  text-align: right;
+}
+
+/* Unlike the key list, this helps on every screen, phones held sideways included. */
+.stage-legend.verb-key {
+  display: block;
+}

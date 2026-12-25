@@ -4,7 +4,18 @@ import { AlienEngine, WORLD_HEIGHT, WORLD_WIDTH } from "../games/alien-shooter/a
 import { createStars, drawActors, drawBlast, drawSpace } from "../games/alien-shooter/alienArt.js";
 import { ChessEngine } from "../games/chess/chessEngine.js";
 import { pieceSVG } from "../games/chess/chessPieces.js";
-import { planTetris, steerShip, stepTetris } from "./bots.js";
+import { TidewallEngine, runWall } from "../games/tidewall/tidewallEngine.js";
+import { createCamera, createCourse, drawSea, drawSky, drawTide, drawWall } from "../games/tidewall/tidewallArt.js";
+import { HockeyEngine, TABLE } from "../games/glide-hockey/hockeyEngine.js";
+import { RAIL, drawMallet, drawPuck, drawTable } from "../games/glide-hockey/hockeyArt.js";
+import { SignwrightEngine, VERBS } from "../games/signwright/signwrightEngine.js";
+import { LEVELS as SIGN_LEVELS } from "../games/signwright/signwrightLevels.js";
+import { CELL, drawFloor, drawPiece, layer } from "../games/signwright/signwrightArt.js";
+import { QuarterEngine } from "../games/quarter-turn/quarterEngine.js";
+import { LEVELS as QUARTER_LEVELS } from "../games/quarter-turn/quarterLevels.js";
+import { createScene, viewSize } from "../games/quarter-turn/quarterArt.js";
+import { QUARTER_SCRIPTS, SIGN_SCRIPTS } from "./demoScripts.js";
+import { planTetris, steerMallet, steerShip, stepTetris } from "./bots.js";
 
 const W = 320;
 const H = 240;
@@ -207,7 +218,195 @@ function chessDemo() {
   return { update, draw, ready: Promise.all([...images.values()].map((image) => image.decode().catch(() => {}))) };
 }
 
-const DEMOS = { tetris: tetrisDemo, "alien-shooter": alienDemo, chess: chessDemo };
+function tidewallDemo() {
+  const engine = new TidewallEngine();
+  const w = W * 2;
+  const h = H * 2;
+  let course;
+  let camera;
+  let clock = 0;
+
+  function begin() {
+    engine.restart();
+    course = createCourse();
+    camera = createCamera(w, h);
+    course.sync(engine.corners);
+    camera.follow(course, engine.s, engine.x, 0, true);
+  }
+
+  function update(dt) {
+    if (engine.status !== "running" || engine.s > 900) begin();
+    clock += dt;
+    runWall(engine);
+    engine.update(dt);
+    engine.drainEvents();
+    course.sync(engine.corners);
+    camera.follow(course, engine.s, engine.x, dt);
+  }
+
+  function draw(g) {
+    g.save();
+    g.scale(0.5, 0.5);
+    drawSky(g, w, h, camera.view.horizon, camera.view.h, clock, false);
+    drawSea(g, w, h, camera.view.horizon, clock);
+    drawWall(g, engine, course, camera, clock);
+    drawTide(g, w, h, engine.tide, clock);
+    g.restore();
+  }
+
+  begin();
+  for (let i = 0; i < 150; i += 1) update(1 / 30);
+  return { update, draw };
+}
+
+function hockeyDemo() {
+  const engine = new HockeyEngine({ level: "hard" });
+  const tableW = TABLE.w + RAIL * 2;
+  const tableH = TABLE.h + RAIL * 2;
+  const zoom = W / tableH;
+  let trail = [];
+  let clock = 0;
+  let rest = 0;
+
+  function update(dt) {
+    clock += dt;
+    if (engine.winner !== null && (rest += dt) > 1.5) {
+      rest = 0;
+      engine.restart();
+    }
+    steerMallet(engine);
+    engine.update(dt);
+    if (engine.drainEvents().some((event) => event.type === "goal")) trail = [];
+    trail.push({ x: engine.puck.x, y: engine.puck.y });
+    if (trail.length > 7) trail.shift();
+  }
+
+  function draw(g) {
+    g.fillStyle = "#160a1c";
+    g.fillRect(0, 0, W, H);
+    g.save();
+    // The table lies on its side to fill a wide screen.
+    g.translate(0, (H - tableW * zoom) / 2);
+    g.scale(zoom, zoom);
+    g.transform(0, 1, -1, 0, tableH, 0);
+    g.translate(RAIL, RAIL);
+    drawTable(g, { score: engine.score, hot: engine.hot, clock, flash: 0 });
+    engine.mallets.forEach((mallet, side) => drawMallet(g, mallet, side));
+    drawPuck(g, engine.puck, trail, engine.rally);
+    g.restore();
+  }
+
+  for (let i = 0; i < 120; i += 1) update(1 / 30);
+  return { update, draw };
+}
+
+/** Puzzle demos replay a recorded answer, then move on to the next level. */
+function replay(allLevels, scripts, begin) {
+  const levels = allLevels.filter((level) => level.id in scripts);
+  let index = -1;
+  let path = [];
+  return {
+    next() {
+      if (path.length === 0) {
+        index = (index + 1) % levels.length;
+        path = scripts[levels[index].id].split(" ");
+        begin(levels[index]);
+        return null;
+      }
+      return path.shift();
+    }
+  };
+}
+
+function signwrightDemo() {
+  const engine = new SignwrightEngine(SIGN_LEVELS[1]);
+  const script = replay(SIGN_LEVELS, SIGN_SCRIPTS, (level) => {
+    engine.load(level);
+    from = new Map();
+  });
+  let from = new Map();
+  let clock = 0;
+  let timer = 0;
+  const PACE = 0.42;
+
+  function advance() {
+    const direction = script.next();
+    if (!direction) return;
+    from = new Map(engine.pieces.map((piece) => [piece.id, [piece.x, piece.y]]));
+    engine.move(direction);
+    timer = engine.won ? 2 : PACE;
+  }
+
+  function update(dt) {
+    clock += dt;
+    timer -= dt;
+    if (timer <= 0) {
+      timer = PACE;
+      advance();
+    }
+  }
+
+  function draw(g) {
+    const zoom = Math.min(W / (engine.w * CELL), H / (engine.h * CELL));
+    const slide = Math.min(1, ((engine.won ? 2 : PACE) - timer) / 0.12);
+    g.fillStyle = "#171013";
+    g.fillRect(0, 0, W, H);
+    g.save();
+    g.translate((W - engine.w * CELL * zoom) / 2, (H - engine.h * CELL * zoom) / 2);
+    g.scale(zoom, zoom);
+    drawFloor(g, engine.w, engine.h);
+    for (const piece of [...engine.pieces].sort((a, b) => layer(a) - layer(b))) {
+      const [fx, fy] = from.get(piece.id) ?? [piece.x, piece.y];
+      drawPiece(g, piece, fx + (piece.x - fx) * slide, fy + (piece.y - fy) * slide, {
+        lit: engine.lit.has(piece.id), walks: engine.does(piece, "walks"), clock, verb: VERBS.includes(piece.name)
+      });
+    }
+    g.restore();
+  }
+
+  for (let i = 0; i < 4; i += 1) advance();
+  timer = PACE;
+  return { update, draw };
+}
+
+function quarterDemo() {
+  const engine = new QuarterEngine(QUARTER_LEVELS[1]);
+  const scene = createScene(engine);
+  const script = replay(QUARTER_LEVELS, QUARTER_SCRIPTS, (level) => {
+    engine.load(level);
+    scene.sync();
+  });
+  let timer = 0.6;
+
+  function update(dt) {
+    scene.update(dt);
+    if (scene.busy || (timer -= dt) > 0) return;
+    const action = script.next();
+    if (action) scene.act(action);
+    timer = !action || engine.won ? 1.8 : action.endsWith("cw") ? 0.35 : 0.06;
+  }
+
+  function draw(g) {
+    const { w, h } = viewSize(engine.size);
+    // Closer than a full fit: the sky can run off the top.
+    const zoom = (H / h) * 1.16;
+    g.fillStyle = "#151938";
+    g.fillRect(0, 0, W, H);
+    g.save();
+    g.translate((W - w * zoom) / 2, (H - h * zoom) * 0.62);
+    g.scale(zoom, zoom);
+    scene.draw(g);
+    g.restore();
+  }
+
+  for (let i = 0; i < 90; i += 1) update(1 / 10);
+  return { update, draw };
+}
+
+const DEMOS = {
+  tetris: tetrisDemo, "alien-shooter": alienDemo, chess: chessDemo,
+  tidewall: tidewallDemo, "glide-hockey": hockeyDemo, signwright: signwrightDemo, "quarter-turn": quarterDemo
+};
 
 /**
  * Run every cabinet screen from one animation loop at about 30 FPS.

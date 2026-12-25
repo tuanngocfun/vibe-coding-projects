@@ -1,0 +1,335 @@
+/* Shared frame for the canvas games: playfield, side panel, pause and result cards. */
+.stage-view {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 24px;
+  width: 100%;
+}
+
+.stage-frame {
+  position: relative;
+  flex: none;
+  border: 6px solid var(--frame, var(--room-high));
+  border-radius: 8px;
+  background: #060b0b;
+  line-height: 0;
+}
+
+.stage-canvas {
+  display: block;
+  border-radius: 3px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.stage-frame .coach {
+  line-height: 1.4;
+}
+
+.stage-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  padding: 10px;
+  overflow: auto;
+  background: rgba(5, 10, 11, 0.72);
+  line-height: 1.4;
+}
+
+.stage-overlay[hidden] {
+  display: none;
+}
+
+.stage-card {
+  width: min(330px, 100%);
+  padding: 20px;
+  border: 1px solid var(--edge-strong);
+  border-radius: 8px;
+  background: var(--room-raised);
+  text-align: center;
+}
+
+.stage-card h2 {
+  font-family: var(--font-sign);
+  font-weight: 400;
+  font-size: 1.35rem;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.stage-badge {
+  margin-top: 6px;
+  color: var(--amber);
+  font-weight: 700;
+}
+
+.stage-card dl {
+  display: flex;
+  justify-content: center;
+  gap: 22px;
+  margin: 14px 0 0;
+}
+
+.stage-card dt,
+.stage-stats dt {
+  color: var(--ink-soft);
+  font-size: 0.92rem;
+}
+
+.stage-card dd,
+.stage-stats dd {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.stage-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.stage-panel {
+  display: grid;
+  gap: 18px;
+  width: 226px;
+  min-width: 0;
+}
+
+.stage-stats {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+
+.stage-stats .is-main dd {
+  color: var(--amber);
+  font-family: var(--font-sign);
+  font-weight: 400;
+  font-size: 1.75rem;
+  line-height: 1.15;
+}
+
+.stage-buttons {
+  display: grid;
+  gap: 12px;
+}
+
+.stage-choice {
+  display: grid;
+  gap: 8px;
+}
+
+.stage-choice > span {
+  color: var(--ink-soft);
+  font-size: 0.92rem;
+}
+
+.stage-segments {
+  display: grid;
+  overflow: hidden;
+  border: 1px solid var(--edge-strong);
+  border-radius: 5px;
+}
+
+.stage-segments button {
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-bottom: 1px solid var(--edge);
+  background: var(--room-raised);
+  color: var(--ink-soft);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.stage-segments button:last-child {
+  border-bottom: 0;
+}
+
+.stage-segments button:hover {
+  color: var(--cream);
+}
+
+.stage-segments button[aria-pressed="true"] {
+  background: var(--cream);
+  color: #1c120a;
+}
+
+.stage-legend summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--ink-soft);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.stage-legend dl {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.stage-legend div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.stage-legend dd {
+  flex: none;
+  margin: 0;
+}
+
+@media (max-width: 760px) {
+  .stage-view {
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .stage-panel {
+    width: 100%;
+    max-width: 420px;
+    gap: 12px;
+  }
+
+  .stage-stats {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .stage-stats .is-main dd {
+    font-size: 1.35rem;
+  }
+
+  .stage-buttons {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .stage-segments {
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+  }
+
+  .stage-segments button {
+    border-right: 1px solid var(--edge);
+    border-bottom: 0;
+    font-size: 0.95rem;
+  }
+
+  .stage-legend {
+    display: none;
+  }
+}
+
+@media (max-height: 480px) and (min-width: 761px) {
+  .stage-view {
+    gap: 14px;
+  }
+
+  .stage-panel {
+    width: 204px;
+    gap: 10px;
+  }
+
+  .stage-stats {
+    gap: 4px;
+  }
+
+  .stage-legend {
+    display: none;
+  }
+}
+
+/* ==================== PUZZLE LEVELS ==================== */
+.puzzle-head h2 {
+  font-family: var(--font-sign);
+  font-weight: 400;
+  font-size: 1.2rem;
+  line-height: 1.15;
+}
+
+.puzzle-head p {
+  min-height: 2.9em;
+  margin-top: 6px;
+  color: var(--ink-soft);
+  text-wrap: pretty;
+}
+
+.puzzle-moves {
+  font-variant-numeric: tabular-nums;
+}
+
+.puzzle-moves span {
+  margin-left: 10px;
+  color: var(--ink-soft);
+}
+
+.puzzle-stuck {
+  color: var(--danger);
+  font-weight: 700;
+}
+
+.puzzle-stuck:empty {
+  display: none;
+}
+
+.stage-panel .key-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.level-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+
+.level-btn {
+  min-height: 44px;
+  padding: 0;
+  border: 1px solid var(--edge-strong);
+  border-radius: 5px;
+  background: var(--room-raised);
+  color: var(--ink-soft);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.level-btn.is-solved {
+  border-color: #8d6420;
+  background: #3c2d13;
+  color: #f7d891;
+}
+
+.level-btn[aria-current="true"] {
+  background: var(--cream);
+  color: #1c120a;
+}
+
+@media (max-width: 760px) {
+  .puzzle-head p {
+    min-height: 0;
+  }
+}
+
+@media (max-height: 480px) and (min-width: 761px) {
+  .level-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  .puzzle-head p {
+    min-height: 0;
+    font-size: 0.92rem;
+    line-height: 1.3;
+  }
+}
