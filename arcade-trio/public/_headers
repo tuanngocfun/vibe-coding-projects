@@ -2,6 +2,8 @@
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
 
-# Audio URLs carry a content hash.
-/audio/*
+# These URLs carry a content hash. CREDITS.txt beside them does not, so it is not listed.
+/audio/music/*
+  Cache-Control: public, max-age=31536000, immutable
+/audio/sfx/*
   Cache-Control: public, max-age=31536000, immutable
