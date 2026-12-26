@@ -1,0 +1,52 @@
+{
+  "occluder_height_mm": 85.0,
+  "pen_length_mm": 140.0,
+  "baseline_alpha_deg": 55.0,
+  "curve": [
+    {
+      "delta_alpha_deg": 0.0,
+      "delta_L_hid_mm": 0.0,
+      "static_lever_rmse_mm": 0.402,
+      "dual_kp_acoustic_rmse_mm": 1.64,
+      "dual_kp_no_audio_3p5mm_lift_rmse_mm": 2.92
+    },
+    {
+      "delta_alpha_deg": 2.0,
+      "delta_L_hid_mm": 2.415,
+      "static_lever_rmse_mm": 16.172,
+      "dual_kp_acoustic_rmse_mm": 1.525,
+      "dual_kp_no_audio_3p5mm_lift_rmse_mm": 2.673
+    },
+    {
+      "delta_alpha_deg": 5.0,
+      "delta_L_hid_mm": 5.616,
+      "static_lever_rmse_mm": 41.549,
+      "dual_kp_acoustic_rmse_mm": 1.424,
+      "dual_kp_no_audio_3p5mm_lift_rmse_mm": 2.443
+    },
+    {
+      "delta_alpha_deg": 8.0,
+      "delta_L_hid_mm": 8.368,
+      "static_lever_rmse_mm": 68.215,
+      "dual_kp_acoustic_rmse_mm": 1.332,
+      "dual_kp_no_audio_3p5mm_lift_rmse_mm": 2.232
+    },
+    {
+      "delta_alpha_deg": 12.0,
+      "delta_L_hid_mm": 11.425,
+      "static_lever_rmse_mm": 105.017,
+      "dual_kp_acoustic_rmse_mm": 1.271,
+      "dual_kp_no_audio_3p5mm_lift_rmse_mm": 1.977
+    },
+    {
+      "delta_alpha_deg": 15.0,
+      "delta_L_hid_mm": 13.311,
+      "static_lever_rmse_mm": 132.85,
+      "dual_kp_acoustic_rmse_mm": 1.209,
+      "dual_kp_no_audio_3p5mm_lift_rmse_mm": 1.734
+    }
+  ],
+  "static_lever_rmse_at_5deg_mm": 41.549,
+  "dual_kp_acoustic_rmse_at_5deg_mm": 1.424,
+  "g0_slant_check_passed": true
+}

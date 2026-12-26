@@ -1,0 +1,47 @@
+{
+  "timestamp_utc": "2026-12-26T14:55:04Z",
+  "hostname": "gpu-a240",
+  "platform": "Linux-6.8.0-149-generic-x86_64-with-glibc2.39",
+  "python_version": "3.12.3",
+  "slurm_job_id": "4407",
+  "git_head": "d49a699f954497667daed1c86a5d5cf138bcf470",
+  "git_branch": "exp/physcal-flow",
+  "nvidia_smi_L": "GPU 0: NVIDIA A100-PCIE-40GB (UUID: GPU-5e3f679d-0465-059b-dc09-ab31760ca7dd)\n  MIG 2g.10gb     Device  0: (UUID: MIG-e8a45f6e-545a-5aab-ae71-db8d5b336de4)",
+  "disk_free_gib": {
+    "home": 82.7,
+    "data": 944.81
+  },
+  "env_cache_paths": {
+    "PHYSCAL_DATA": "/data/ngocnt/physcal-flow",
+    "UV_CACHE_DIR": "/data/shared/var/cache/uv",
+    "HF_HOME": "/data/shared/var/cache/huggingface",
+    "TORCH_HOME": "/data/shared/var/cache/torch",
+    "WARP_CACHE_PATH": "/data/ngocnt/physcal-flow/cache/warp_kernels",
+    "XDG_CACHE_HOME": "/data/ngocnt/physcal-flow/cache/xdg",
+    "TMPDIR": "/data/ngocnt/physcal-flow/cache/tmp"
+  },
+  "packages": {
+    "torch": "2.16.0+cu132",
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "scikit_learn": "1.10.0",
+    "mujoco": "4.2.0"
+  },
+  "cuda": {
+    "cuda_available": true,
+    "torch_cuda_version": "13.2",
+    "device_count": 1,
+    "device_0_name": "NVIDIA A100-PCIE-40GB MIG 2g.10gb",
+    "device_0_total_gib": 9.75,
+    "device_0_sm_count": 28,
+    "bf16_matmul_ok": true
+  },
+  "mujoco_warp_probe": {
+    "available": true,
+    "elapsed_sec": 25.7,
+    "stdout": "ip__locals__kernel_d6a639e3 d6a639e load on device 'cuda:0' took 2722.73 ms  (compiled)\nModule mujoco_warp._src.forward 5f79e1a load on device 'cuda:0' took 2994.57 ms  (compiled)\nModule _next_velocity__locals__kernel_3ad61560 3ad6156 load on device 'cuda:0' took 135.82 ms  (compiled)\nModule _next_position__locals__kernel_c4c85b25 c4c85b2 load on device 'cuda:0' took 366.05 ms  (compiled)\nOK 4.2.0",
+    "stderr": "",
+    "returncode": 0
+  },
+  "track_b_s1_selected": "batched_torch_gpu_fp32_surrogate"
+}

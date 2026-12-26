@@ -1,0 +1,85 @@
+# PhysCal-Flow Phase-0 Pilot Configuration (10 GB MIG Slice: a100_2g.10gb)
+project: physcal-flow
+phase: phase0_pilot
+seed_base: 20261226
+
+storage:
+  data_root: /data/ngocnt/physcal-flow
+  repo_root: /home/ngocnt/experiments/2026-12-26_physcal-flow/vibe-coding-projects/physcal-flow
+
+probes:
+  slant_angles_deg: [0.0, 2.0, 5.0, 8.0, 12.0, 15.0]
+  lyapunov_n_base: 128
+  lyapunov_perturb_deg: [0.1, 0.5, 1.5, 3.0]
+  lyapunov_n_dirs: 4
+
+datasets:
+  track_a:
+    name: physink_v0
+    seq_len: 64
+    fps: 60.0
+    n_train: 8000
+    n_val_id: 1000
+    n_test_oom_per_snr: 500
+    test_oom_snrs_db: [20.0, 10.0, 0.0]
+    occluder_height_mm: 85.0
+    train_pen_length_mm: 140.0
+    test_pen_length_range_mm: [130.0, 160.0]
+  track_b:
+    name: dicechaos_v0
+    k_max_impacts: 8
+    n_train: 12000
+    n_val_id: 2000
+    n_test_fp64: 1500
+    n_test_event: 1500
+    die_half_size_m: 0.008
+    release_angle_noise_deg: 2.0
+
+exp1_track_a:
+  label: "Phase-0 Pilot (3-seed; upgrade to 5-seed in Phase 1)"
+  seeds: [101, 202, 303]
+  batch_size: 128
+  fmpe_epochs: 18
+  fmpe_lr: 0.0012
+  posttrain_steps: 140
+  posttrain_batch: 32
+  group_size_G: 10
+  sde_steps_K: 10
+  sde_sigma0: 0.35
+  sde_t_min: 0.05
+  sde_t_max: 0.95
+  grpo_clip_eps: 0.20
+  grpo_sigma_floor: 0.05
+  grpo_beta_untemp: 0.001
+  grpo_beta_temp: 0.50
+  eval_nfe_heun: 20
+  eval_samples_M: 16
+  eval_subset_n: 600
+
+exp2_track_b:
+  label: "Phase-0 Cross-Solver Pilot (5-seed)"
+  seeds: [11, 22, 33, 44, 55]
+  batch_size: 256
+  fmpe_epochs: 22
+  fmpe_lr: 0.0015
+  posttrain_steps: 140
+  posttrain_batch: 64
+  group_size_G: 12
+  sde_steps_K: 10
+  sde_sigma0: 0.35
+  sde_t_min: 0.05
+  sde_t_max: 0.95
+  grpo_clip_eps: 0.20
+  grpo_sigma_floor: 0.05
+  grpo_beta_untemp: 0.001
+  grpo_beta_temp: 0.50
+  eval_nfe_heun: 20
+  eval_samples_M: 32
+
+gates:
+  g0_static_slant_5deg_min_mm: 5.0
+  g0_nc1_min_degradation_ratio: 1.5
+  g0_nc2_prior_tarp_max_err: 0.08
+  g1_0db_paradox_tol_mm: 0.5
+  g2_grpo_min_gain_mm: 0.15
+  g3_gibbs_min_brier_delta: 0.015

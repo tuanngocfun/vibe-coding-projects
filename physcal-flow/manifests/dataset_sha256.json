@@ -1,0 +1,107 @@
+{
+  "timestamp_utc": "2026-12-26T15:02:34Z",
+  "elapsed_sec": 375.33,
+  "data_root": "/data/ngocnt/physcal-flow",
+  "track_a_glyph_overlap_count": 0,
+  "track_a_train_glyphs": 14,
+  "track_a_test_oom_glyphs": 9,
+  "track_b_solvers": {
+    "train_val": "S1_batched_torch_fp32_surrogate",
+    "test_fp64": "S2_mujoco_cpu_fp64_rk4_dt0p5ms",
+    "test_event": "S3_independent_event_driven_fp64_impulse"
+  },
+  "files": {
+    "datasets/physink_v0/train.npz": {
+      "bytes": 24129548,
+      "sha256": "13bef89ab9b441fa29a750f1ba99b43e8d3ce28fc8e47d73ce6068dd163e0549",
+      "n_rows": 8000,
+      "keys": [
+        "obs_vision",
+        "obs_audio",
+        "z_true",
+        "contact_mask",
+        "glyph_id",
+        "snr_db"
+      ]
+    },
+    "datasets/physink_v0/val_id.npz": {
+      "bytes": 3016463,
+      "sha256": "f85bab7aaaaa300e83247a1ca35bc2f459225b194e2c3b5dc66b4dc04a88b095",
+      "n_rows": 1000,
+      "keys": [
+        "obs_vision",
+        "obs_audio",
+        "z_true",
+        "contact_mask",
+        "glyph_id",
+        "snr_db"
+      ]
+    },
+    "datasets/physink_v0/test_oom.npz": {
+      "bytes": 4542771,
+      "sha256": "9a595881130e32eafd99b070e7602d4a3163aa5fae4850c367bb48e56731408e",
+      "n_rows": 1500,
+      "keys": [
+        "obs_vision",
+        "obs_audio",
+        "z_true",
+        "contact_mask",
+        "glyph_id",
+        "snr_db",
+        "pen_length_mm"
+      ]
+    },
+    "datasets/dicechaos_v0/train.npz": {
+      "bytes": 1371462,
+      "sha256": "c2f2904f53440c242806d9ab216cf4b50762534a23bdb1e892f27576abd3a2e1",
+      "n_rows": 12000,
+      "keys": [
+        "z_true",
+        "obs_impacts",
+        "obs_release",
+        "face_true",
+        "bounce_count",
+        "bounce_regime"
+      ]
+    },
+    "datasets/dicechaos_v0/val_id.npz": {
+      "bytes": 229483,
+      "sha256": "1e778f4b3aff50ab88974ecfce95eae8f71b4b800039f1a717a4239b291fa44f",
+      "n_rows": 1998,
+      "keys": [
+        "z_true",
+        "obs_impacts",
+        "obs_release",
+        "face_true",
+        "bounce_count",
+        "bounce_regime"
+      ]
+    },
+    "datasets/dicechaos_v0/test_fp64.npz": {
+      "bytes": 201434,
+      "sha256": "a3e063ace02cf2eb8f9ebb145b2ea7f81c3a923d590983b8b2b626837968f79c",
+      "n_rows": 1500,
+      "keys": [
+        "z_true",
+        "obs_impacts",
+        "obs_release",
+        "face_true",
+        "bounce_count",
+        "bounce_regime"
+      ]
+    },
+    "datasets/dicechaos_v0/test_event.npz": {
+      "bytes": 181769,
+      "sha256": "15b356a906c9c5547f7f5d9ebf0552715606f37c9e57967b5beb2d8baf707611",
+      "n_rows": 1500,
+      "keys": [
+        "z_true",
+        "obs_impacts",
+        "obs_release",
+        "face_true",
+        "bounce_count",
+        "bounce_regime"
+      ]
+    }
+  }
+}

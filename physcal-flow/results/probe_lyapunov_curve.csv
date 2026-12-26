@@ -1,0 +1,13 @@
+perturb_deg,regime_id,regime,n_rollouts,face_agreement,face_flip_rate
+0.1,0,low_1_2,168,0.9762,0.0238
+0.1,1,transition_3_4,168,0.6012,0.3988
+0.1,2,chaotic_5plus,168,0.2024,0.7976
+0.5,0,low_1_2,168,0.8929,0.1071
+0.5,1,transition_3_4,168,0.4167,0.5833
+0.5,2,chaotic_5plus,168,0.2083,0.7917
+1.5,0,low_1_2,168,0.8631,0.1369
+1.5,1,transition_3_4,168,0.25,0.75
+1.5,2,chaotic_5plus,168,0.125,0.875
+3.0,0,low_1_2,168,0.75,0.25
+3.0,1,transition_3_4,168,0.2083,0.7917
+3.0,2,chaotic_5plus,168,0.1429,0.8571

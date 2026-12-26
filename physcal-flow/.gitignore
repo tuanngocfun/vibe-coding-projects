@@ -1,0 +1,27 @@
+# Heavy artifacts MUST live under /data/ngocnt/physcal-flow/, never in git
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.npz
+*.npy
+*.h5
+*.hdf5
+*.parquet
+*.mp4
+*.mp3
+*.wav
+*.flac
+*.zip
+*.tar
+*.gz
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+logs/
+*.log
+*.out
+*.err
+.DS_Store

@@ -1,0 +1,57 @@
+{
+  "project": "PhysCal-Flow",
+  "phase": "phase0_pilot",
+  "hardware": {
+    "gpu_name": "NVIDIA A100-PCIE-40GB MIG 2g.10gb",
+    "gpu_total_gib": 9.75,
+    "exp1_peak_vram_gib": 3.364,
+    "exp2_peak_vram_gib": 0.378,
+    "exp1_elapsed_sec": 1208.29,
+    "exp2_elapsed_sec": 1528.56,
+    "mujoco_warp_mig_probe_ok": true
+  },
+  "gates": {
+    "G0_physics_sanity": {
+      "passed": true,
+      "checks": {
+        "probe_a_slant_5deg_ge_5mm": true,
+        "probe_b_chaos_monotonic_and_det": true,
+        "nc1_track_a_collapses": true,
+        "nc2_prior_tarp_trap_detected": true
+      }
+    },
+    "G1_track_a_identifiability": {
+      "passed": false,
+      "checks": {
+        "b0_beats_video_rmse": false,
+        "b0_beats_audio_rmse": true,
+        "b0_beats_video_contact_f1": false,
+        "b0_beats_or_matches_blackbox": true,
+        "nc3_0db_no_paradox_collapse": false
+      }
+    },
+    "G2_track_a_flow_grpo_kill_gate": {
+      "flow_grpo_survived": true,
+      "verdict": "RETAIN_RL_FOR_PHASE1",
+      "b0_rmse_mm": 7.975,
+      "b2_rejsft_rmse_mm": 8.014,
+      "b3_diffphys_rmse_mm": 8.357,
+      "b5_grpo_untemp_rmse_mm": 7.695,
+      "b5_grpo_temp_rmse_mm": 7.913,
+      "best_non_rl_rmse_mm": 7.975
+    },
+    "G3_track_b_gibbs_collapse_discovery": {
+      "confirmed": false,
+      "fp64_brier_delta_untemp_minus_b0": 0.0029,
+      "fp64_chaotic_nll_delta_untemp_minus_b0": -0.016,
+      "fp64_chaotic_entropy_drop_bits": -0.0013,
+      "event_brier_delta_untemp_minus_b0": -0.0062,
+      "fp64_b4_energycal_brier": 0.6894
+    }
+  },
+  "figures": [
+    "phase0_physics_probes.png",
+    "phase0_exp1_exp2_scoreboard.png"
+  ],
+  "dataset_files_hashed": 7
+}
